@@ -994,6 +994,10 @@ class FBS_Secure_Optimize_Scanner_Forensics {
 
 		// On delete_user / load-user-edit.php / load-users.php, normal plugins clean up user metadata; rootkits block edits via wp_die / exit / redirect.
 		if ( in_array( $hook_name, array( 'delete_user', 'load-user-edit.php', 'load-users.php' ), true ) ) {
+			// Legitimate commercial management plugins (e.g. WPMU DEV Dashboard protecting the Hub SSO owner account via translated wp_die).
+			if ( 'delete_user' === $hook_name && false !== strpos( $source, 'WPMUDEV_Dashboard' ) ) {
+				return false;
+			}
 			return (bool) preg_match( '/\b(?:wp_die|die|exit|wp_redirect|wp_safe_redirect)\s*(?:\(|;)|Invalid\s+user/i', $source );
 		}
 
