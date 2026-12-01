@@ -505,6 +505,31 @@
 				html += '</tbody></table></div>';
 			}
 
+			// 6c-2. Pro User Guard Non-Whitelisted Elevated User Violations
+			if (d.user_violations && d.user_violations.length > 0) {
+				html += '<h3 class="fbsseop-scan-section-title"><span class="dashicons dashicons-shield"></span><span>Unapproved Elevated Accounts — Pro Admin Whitelist Guard (' + d.user_violations.length + ')</span></h3>';
+				html += '<div class="fbsseop-table-wrap"><table class="fbsseop-scan-table"><thead><tr><th>Severity</th><th>User ID</th><th>Login & Email</th><th>Capability Violation</th><th>1-Click Actions</th></tr></thead><tbody>';
+				$.each(d.user_violations, function (_, uv) {
+					var loginLabel = uv.user_login ? escHtml(uv.user_login) : '<span class="fbsseop-sev fbsseop-sev--high">ORPHANED USERMETA</span>';
+					var emailSub = uv.user_email ? escHtml(uv.user_email) : 'No matching wp_users record';
+					html += '<tr>';
+					html += '<td><span class="fbsseop-sev fbsseop-sev--high">HIGH</span></td>';
+					html += '<td><strong>#' + escHtml(uv.user_id) + '</strong></td>';
+					html += '<td><strong>' + loginLabel + '</strong><br><small>' + emailSub + '</small></td>';
+					html += '<td>' + escHtml(uv.reason) + '</td>';
+					html += '<td class="fbsseop-td-actions"><div class="fbsseop-row-actions">';
+					if (uv.user_login && d.is_pro) {
+						html += '<button type="button" class="fbsseop-btn fbsseop-btn--sm fbsseop-btn--emerald fbsseop-pro-approve-user-btn" data-userid="' + escHtml(uv.user_id) + '">Approve Admin (Pro)</button>';
+					}
+					if (d.is_pro) {
+						html += '<button type="button" class="fbsseop-btn fbsseop-btn--sm fbsseop-btn--warn fbsseop-pro-disarm-user-btn" data-userid="' + escHtml(uv.user_id) + '">Disarm Role (Pro)</button>';
+					}
+					html += '<button type="button" class="fbsseop-btn fbsseop-btn--sm fbsseop-btn--danger fbsseop-force-delete-user-btn" data-userid="' + escHtml(uv.user_id) + '">Force Delete User</button>';
+					html += '</div></td></tr>';
+				});
+				html += '</tbody></table></div>';
+			}
+
 			// 6d. User-Concealment & Admin UI Hook Reflection
 			var suspHooks = (d.hidden_audit && d.hidden_audit.suspicious_hooks) ? d.hidden_audit.suspicious_hooks : [];
 			if (suspHooks.length > 0) {
@@ -824,6 +849,28 @@
 				$btn.prop('disabled', false);
 				showToast((res && res.data && res.data.message) || fbsseopAdmin.strings.genericError, true);
 			}
+		});
+	});
+
+	$(document).on('click', '.fbsseop-pro-approve-user-btn', function () {
+		var $btn = $(this);
+		$btn.prop('disabled', true);
+
+		$.post(fbsseopAdmin.ajaxUrl, {
+			action: 'fbsseop_pro_approve_user',
+			nonce: fbsseopAdmin.nonce,
+			user_id: $btn.data('userid')
+		}).done(function (res) {
+			if (res && res.success) {
+				$btn.closest('tr').fadeOut(200, function () { $(this).remove(); });
+				showToast(res.data.message, false);
+			} else {
+				$btn.prop('disabled', false);
+				showToast((res && res.data && res.data.message) || fbsseopAdmin.strings.genericError, true);
+			}
+		}).fail(function () {
+			$btn.prop('disabled', false);
+			showToast(fbsseopAdmin.strings.genericError, true);
 		});
 	});
 
