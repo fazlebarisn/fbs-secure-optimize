@@ -136,6 +136,7 @@ class FBS_Secure_Optimize_Admin {
 		add_action( 'admin_init', array( $this, 'maybe_redirect_shortcut_submenus' ) );
 		add_action( 'admin_menu', array( $this, 'add_admin_menu' ) );
 		add_action( 'admin_post_fbsseop_save_settings', array( $this, 'handle_save_settings_post' ) );
+		add_action( 'wp_ajax_fbsseop_save_settings', array( $this, 'ajax_save_settings' ) );
 		add_action( 'wp_ajax_fbsseop_toggle_module', array( $this, 'ajax_toggle_module' ) );
 		add_action( 'wp_ajax_fbsseop_cleanup_database', array( $this, 'ajax_cleanup_database' ) );
 		add_action( 'wp_ajax_fbsseop_purge_cache', array( $this, 'ajax_purge_cache' ) );
@@ -244,8 +245,60 @@ class FBS_Secure_Optimize_Admin {
 		check_admin_referer( 'fbsseop_save_settings_action', 'fbsseop_nonce' );
 
 		$section_tab = isset( $_POST['settings_tab'] ) ? sanitize_key( wp_unslash( $_POST['settings_tab'] ) ) : 'overview';
-		$raw_input   = isset( $_POST['fbsseop'] ) && is_array( $_POST['fbsseop'] ) ? wp_unslash( $_POST['fbsseop'] ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Sanitized field-by-field below.
+		$raw_input   = isset( $_POST['fbsseop'] ) && is_array( $_POST['fbsseop'] ) ? wp_unslash( $_POST['fbsseop'] ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Sanitized field-by-field in save_submitted_settings().
 
+		$current = $this->save_submitted_settings( $section_tab, $raw_input );
+
+		$redirect_tab = ( isset( $this->tabs[ $section_tab ] ) && $this->is_tab_visible( $section_tab, $current['modules'] ) )
+			? $section_tab
+			: 'overview';
+
+		$target_url = add_query_arg(
+			array(
+				'page'  => 'fbs-secure-optimize',
+				'tab'   => $redirect_tab,
+				'saved' => '1',
+			),
+			admin_url( 'admin.php' )
+		);
+
+		FBS_Secure_Optimize_Controller::safe_redirect_or_fallback( $target_url );
+	}
+
+	/**
+	 * AJAX handler: Save tab settings reliably without requiring an admin-post.php full-page redirect.
+	 *
+	 * @since 3.0.2
+	 * @return void
+	 */
+	public function ajax_save_settings() {
+		check_ajax_referer( 'fbsseop_save_settings_action', 'fbsseop_nonce' );
+
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( array( 'message' => __( 'Permission denied.', 'fbs-secure-optimize' ) ) );
+		}
+
+		$section_tab = isset( $_POST['settings_tab'] ) ? sanitize_key( wp_unslash( $_POST['settings_tab'] ) ) : 'overview';
+		$raw_input   = isset( $_POST['fbsseop'] ) && is_array( $_POST['fbsseop'] ) ? wp_unslash( $_POST['fbsseop'] ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Sanitized field-by-field in save_submitted_settings().
+
+		$this->save_submitted_settings( $section_tab, $raw_input );
+
+		wp_send_json_success(
+			array(
+				'message' => __( 'Settings saved and caches synchronized successfully.', 'fbs-secure-optimize' ),
+			)
+		);
+	}
+
+	/**
+	 * Sanitize and persist submitted settings for a specific tab and synchronize caches.
+	 *
+	 * @since 3.0.2
+	 * @param string               $section_tab Submitted tab identifier.
+	 * @param array<string, mixed> $raw_input   Unslashed raw `fbsseop` input map.
+	 * @return array<string, mixed> Updated settings array.
+	 */
+	private function save_submitted_settings( $section_tab, $raw_input ) {
 		$current = FBS_Secure_Optimize_Controller::get_all_settings();
 
 		if ( 'overview' === $section_tab ) {
@@ -347,20 +400,7 @@ class FBS_Secure_Optimize_Admin {
 		update_option( 'fbsseop_settings', $current );
 		FBS_Secure_Optimize_Controller::purge_all_caches( false );
 
-		$redirect_tab = ( isset( $this->tabs[ $section_tab ] ) && $this->is_tab_visible( $section_tab, $current['modules'] ) )
-			? $section_tab
-			: 'overview';
-
-		$target_url = add_query_arg(
-			array(
-				'page'  => 'fbs-secure-optimize',
-				'tab'   => $redirect_tab,
-				'saved' => '1',
-			),
-			admin_url( 'admin.php' )
-		);
-
-		FBS_Secure_Optimize_Controller::safe_redirect_or_fallback( $target_url );
+		return $current;
 	}
 
 	/**
@@ -803,7 +843,7 @@ class FBS_Secure_Optimize_Admin {
 		$asset    = $settings['asset_optimization'];
 		$db       = $settings['database_cleanup'];
 		?>
-		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="fbsseop-settings-form">
 			<input type="hidden" name="action" value="fbsseop_save_settings">
 			<input type="hidden" name="settings_tab" value="performance">
 			<?php wp_nonce_field( 'fbsseop_save_settings_action', 'fbsseop_nonce' ); ?>
@@ -919,7 +959,7 @@ class FBS_Secure_Optimize_Admin {
 					<div class="fbsseop-field-block">
 						<label for="fbsseop-lcp-preload-url"><strong><?php esc_html_e( 'Optional LCP Hero Image URL Override (Leave blank for automatic detection)', 'fbs-secure-optimize' ); ?></strong></label>
 						<input
-							type="url"
+							type="text"
 							id="fbsseop-lcp-preload-url"
 							name="fbsseop[asset_optimization][lcp_preload_url]"
 							value="<?php echo esc_attr( isset( $asset['lcp_preload_url'] ) ? (string) $asset['lcp_preload_url'] : '' ); ?>"
@@ -1055,7 +1095,7 @@ class FBS_Secure_Optimize_Admin {
 		$risky_plugins = FBS_Secure_Optimize_Hardening::get_active_high_risk_plugins();
 		$recent_fails  = FBS_Secure_Optimize_Login_Security::get_recent_failed_attempts( 8 );
 		?>
-		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="fbsseop-settings-form">
 			<input type="hidden" name="action" value="fbsseop_save_settings">
 			<input type="hidden" name="settings_tab" value="security">
 			<?php wp_nonce_field( 'fbsseop_save_settings_action', 'fbsseop_nonce' ); ?>

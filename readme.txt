@@ -4,7 +4,7 @@ Tags: performance, security, malware-scanner, security-headers, database-cleanup
 Requires at least: 5.8
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 3.0.1
+Stable tag: 3.0.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -151,6 +151,10 @@ Uninstalling the plugin through the **Plugins** screen cleanly removes its saved
 
 == Changelog ==
 
+= 3.0.2 =
+* Improved: Added instant AJAX saving (`wp_ajax_fbsseop_save_settings`) with inline button confirmation and automatic `admin-post.php` fallback on the **Speed & Database** and **Headers & Hardening** tabs so settings always save reliably even when host firewalls or third-party plugins intercept `admin-post.php` redirects.
+* Fix: Switched the optional LCP Hero Image URL Override input from browser-blocking `type="url"` to `type="text"` (validated server-side via `esc_url_raw()`) and suppressed false-positive `delete_user` hook reflection advisories on legitimate commercial management plugins (WPMU DEV Dashboard).
+
 = 3.0.1 =
 * Fix: Resolved a JavaScript dependency order inversion on WooCommerce Block Cart (`woocommerce/cart`), Block Checkout (`woocommerce/checkout`), and Mini-Cart pages when **Defer Non-Critical JavaScript** is enabled by adding recursive `WP_Scripts` dependency graph protection (`is_script_handle_safe_to_defer()`), protecting `@wordpress/*` (`wp-*`) and WooCommerce (`wc-*`) runtime packages, and enforcing automatic transactional page bypass.
 * Fix: Refined the `Arbitrary File Write / Remote Code Fetch` heuristic in the Deep Malware & Theme Template Scanner so legitimate custom child-theme CSS/JSON caching functions using `file_put_contents()` no longer trigger false positives while real `.php`/`.phtml`/`.phar`/`.htaccess` and superglobal file-dropper payloads remain 100% detected.
@@ -210,6 +214,9 @@ Uninstalling the plugin through the **Plugins** screen cleanly removes its saved
 * Initial release on WordPress.org.
 
 == Upgrade Notice ==
+
+= 3.0.2 =
+Adds instant AJAX settings saving with inline button confirmation (plus admin-post.php fallback) on Speed & Database and Headers & Hardening tabs so settings save reliably across all hosting configurations.
 
 = 3.0.1 =
 Fixes a JavaScript dependency inversion on WooCommerce Block Cart & Checkout pages when Defer Non-Critical JavaScript is enabled (adds recursive WP_Scripts dependency protection and wp-*/wc-* package guards) and refines child-theme CSS cache file-write scanner heuristics.

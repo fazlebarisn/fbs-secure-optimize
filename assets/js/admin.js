@@ -148,7 +148,40 @@
 		}
 	});
 
-	// 1c. 1-Click Universal Cache Purge (Hero Header Button)
+	// 1c. AJAX Settings Form Save (Speed & Database / Headers & Hardening) with admin-post.php fallback
+	$(document).on('submit', '.fbsseop-settings-form', function (e) {
+		e.preventDefault();
+
+		var $form = $(this);
+		var $btn = $form.find('button[type="submit"]');
+		if ($btn.prop('disabled')) {
+			return;
+		}
+
+		var origHtml = $btn.html();
+		$btn.prop('disabled', true).html('<span class="dashicons dashicons-update fbsseop-spin"></span> <span>Saving settings...</span>');
+
+		$.post(fbsseopAdmin.ajaxUrl, $form.serialize())
+			.done(function (res) {
+				if (res && res.success) {
+					showToast(res.data.message, false);
+					$btn.html('<span class="dashicons dashicons-yes-alt"></span> <span>Saved!</span>');
+					setTimeout(function () {
+						$btn.prop('disabled', false).html(origHtml);
+					}, 1600);
+				} else {
+					$btn.prop('disabled', false).html(origHtml);
+					showToast((res && res.data && res.data.message) || fbsseopAdmin.strings.genericError, true);
+				}
+			})
+			.fail(function () {
+				// Graceful fallback to native admin-post.php form submission if AJAX is blocked.
+				$btn.prop('disabled', false).html(origHtml);
+				$form.off('submit').trigger('submit');
+			});
+	});
+
+	// 1d. 1-Click Universal Cache Purge (Hero Header Button)
 	$('#fbsseop-purge-cache-btn').on('click', function () {
 		var $btn = $(this);
 		var origHtml = $btn.html();
