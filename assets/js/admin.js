@@ -1,904 +1,895 @@
 /**
- * Admin JavaScript for FBS Secure Optimize plugin
- * @since 1.0.0
- * @author Fazle Bari <fazlebarisn@gmail.com>
- * @package FBS_Optimize
- * @since 1.0.0
+ * Admin Interactive Controller for FBS Secure Optimize v2.1.0
  */
+(function ($) {
+	'use strict';
 
-(function($) {
-    'use strict';
+	function showToast(message, isError) {
+		var $toast = $('#fbsseop-ajax-toast');
+		if (!$toast.length) {
+			return;
+		}
+		$toast
+			.removeClass('fbsseop-toast--error')
+			.toggleClass('fbsseop-toast--error', !!isError)
+			.html('<span>' + $('<div>').text(message).html() + '</span>')
+			.stop(true, true)
+			.fadeIn(180);
 
-    // Initialize when document is ready
-    $(document).ready(function() {
-        FBSOptimizeAdmin.init();
-    });
+		setTimeout(function () {
+			$toast.fadeOut(300);
+		}, 4500);
+	}
 
-    // Also initialize after a short delay to ensure all elements are rendered
-    $(window).on('load', function() {
-        setTimeout(function() {
-            FBSOptimizeAdmin.initDependentOptions();
-        }, 100);
-    });
+	function escHtml(str) {
+		return $('<div>').text(str == null ? '' : String(str)).html();
+	}
 
-    // Main admin object
-    window.FBSOptimizeAdmin = {
-        
-        /**
-         * Initialize admin functionality
-         * @since 1.0.0
-         * @author Fazle Bari <fazlebarisn@gmail.com>
-         */
-        init: function() {
-            this.bindEvents();
-            this.initTabs();
-            this.initTooltips();
-            this.initDependentOptions();
-        },
+	function syncModuleVisibility(modulesMap) {
+		var showAssetOpt = !!modulesMap.asset_optimizer;
+		var showPerf = !!(modulesMap.asset_optimizer || modulesMap.database_cleanup);
+		var showSec = !!(modulesMap.security_headers || modulesMap.login_security || modulesMap.wp_hardening);
+		var showScan = !!modulesMap.malware_scanner;
 
-        /**
-         * Bind event handlers
-         * @since 1.0.0
-         * @author Fazle Bari <fazlebarisn@gmail.com>
-         */
-        bindEvents: function() {
-            // Database cleanup button
-            $(document).on('click', '#fbs-opt-cleanup-btn', this.handleCleanupClick);
-            
-            // Cache clear button
-            $(document).on('click', '#fbs-opt-clear-cache-btn', this.handleCacheClearClick);
-            
-            // Form submission handlers
-            $(document).on('submit', '.fbs-opt-form', this.handleFormSubmit);
-            
-            // Window resize handler for popup positioning
-            $(window).on('resize', this.handleWindowResize);
-            
-            // Settings form submission
-            $(document).on('submit', 'form[action*="options.php"]', this.handleFormSubmit);
-            
-            // Toggle switches
-            $(document).on('change', '.fbs-opt-toggle input', this.handleToggleChange);
-            $(document).on('click', '.fbs-opt-toggle', this.handleToggleClick);
-            
-            // Export/Import buttons
-            $(document).on('click', '.fbs-opt-export-btn', this.handleExportClick);
-            $(document).on('click', '.fbs-opt-import-btn', this.handleImportClick);
-            
-        },
+		var $perfTab = $('.fbsseop-tab[data-tab="performance"]');
+		var $secTab = $('.fbsseop-tab[data-tab="security"]');
+		var $scanTab = $('.fbsseop-tab[data-tab="scanner"]');
+		var $heroPurgeBtn = $('#fbsseop-purge-cache-btn');
+		var $adminBarPurge = $('#wp-admin-bar-fbsseop-toolbar');
+		var $wpSubmenuPerf = $('#toplevel_page_fbs-secure-optimize .wp-submenu a[href*="performance"]').closest('li');
+		var $wpSubmenuSec = $('#toplevel_page_fbs-secure-optimize .wp-submenu a[href*="security"]').closest('li');
+		var $heroScanBtn = $('#fbsseop-hero-scan-btn');
+		var $wpSubmenuScan = $('#toplevel_page_fbs-secure-optimize .wp-submenu a[href*="scanner"]').closest('li');
 
-        /**
-         * Initialize tabs
-         * @since 1.0.0
-         * @author Fazle Bari <fazlebarisn@gmail.com>
-         */
-        initTabs: function() {
-            $('.nav-tab').on('click', function(e) {
-                e.preventDefault();
-                
-                var $this = $(this);
-                var tab = $this.data('tab');
-                
-                if (tab) {
-                    FBSOptimizeAdmin.switchTab(tab);
-                }
-            });
-        },
+		if (showAssetOpt) {
+			$heroPurgeBtn.fadeIn(150);
+			$adminBarPurge.show();
+		} else {
+			$heroPurgeBtn.fadeOut(150);
+			$adminBarPurge.hide();
+		}
 
-        /**
-         * Switch to a specific tab
-         * @since 1.0.0
-         * @author Fazle Bari <fazlebarisn@gmail.com>
-         */
-        switchTab: function(tab) {
-            // Update active tab
-            $('.nav-tab').removeClass('nav-tab-active');
-            $('.nav-tab[data-tab="' + tab + '"]').addClass('nav-tab-active');
-            
-            // Show/hide tab content
-            $('.fbs-opt-tab-content').removeClass('active');
-            $('.fbs-opt-tab-content[data-tab="' + tab + '"]').addClass('active');
-            
-            // Update URL without page reload
-            var url = new URL(window.location);
-            url.searchParams.set('tab', tab);
-            window.history.pushState({}, '', url);
-        },
+		if (showPerf) {
+			$perfTab.fadeIn(150);
+			$wpSubmenuPerf.show();
+		} else {
+			$perfTab.fadeOut(150);
+			$wpSubmenuPerf.hide();
+		}
 
-        /**
-         * Initialize tooltips
-         * @since 1.0.0
-         * @author Fazle Bari <fazlebarisn@gmail.com>
-         */
-        initTooltips: function() {
-            $('[data-tooltip]').each(function() {
-                var $this = $(this);
-                var tooltip = $this.data('tooltip');
-                
-                $this.attr('title', tooltip);
-            });
-        },
+		if (showSec) {
+			$secTab.fadeIn(150);
+			$wpSubmenuSec.show();
+		} else {
+			$secTab.fadeOut(150);
+			$wpSubmenuSec.hide();
+		}
 
-        /**
-         * Handle cleanup button click
-         * @since 1.0.0
-         * @author Fazle Bari <fazlebarisn@gmail.com>
-         */
-        handleCleanupClick: function(e) {
-            e.preventDefault();
-            
-            if (!confirm(fbsOptAdmin.strings.confirmCleanup)) {
-                return;
-            }
-            
-            var $btn = $(this);
-            var $status = $('#fbs-opt-cleanup-status');
-            
-            // Disable button and show loading
-            $btn.prop('disabled', true);
-            $status.html('<span class="fbs-opt-loading"></span> ' + fbsOptAdmin.strings.cleaning);
-            
-            // Perform AJAX request
-            $.ajax({
-                url: fbsOptAdmin.ajaxUrl,
-                type: 'POST',
-                data: {
-                    action: 'fbs_opt_cleanup_database',
-                    nonce: fbsOptAdmin.nonce
-                },
-                success: function(response) {
-                    if (response.success) {
-                        $status.html('<span class="fbs-opt-cleanup-status success">✓ ' + response.data.message + '</span>');
-                        FBSOptimizeAdmin.showSuccess(response.data.message, 4000);
-                        
-                        // Refresh statistics if on statistics tab
-                        if ($('.nav-tab-active').data('tab') === 'statistics') {
-                            FBSOptimizeAdmin.refreshStatistics();
-                        }
-                    } else {
-                        $status.html('<span class="fbs-opt-cleanup-status error">✗ ' + response.data.message + '</span>');
-                        FBSOptimizeAdmin.showError(response.data.message, 5000);
-                    }
-                },
-                error: function() {
-                    $status.html('<span class="fbs-opt-cleanup-status error">✗ ' + fbsOptAdmin.strings.cleanupError + '</span>');
-                    FBSOptimizeAdmin.showError(fbsOptAdmin.strings.cleanupError, 5000);
-                },
-                complete: function() {
-                    $btn.prop('disabled', false);
-                    
-                    // Hide status after 5 seconds
-                    setTimeout(function() {
-                        $status.fadeOut();
-                    }, 5000);
-                }
-            });
-        },
+		if (showScan) {
+			$scanTab.fadeIn(150);
+			$heroScanBtn.fadeIn(150);
+			$wpSubmenuScan.show();
+		} else {
+			$scanTab.fadeOut(150);
+			$heroScanBtn.fadeOut(150);
+			$wpSubmenuScan.hide();
+		}
+	}
 
-        /**
-         * Handle cache clear button click
-         * @since 1.0.0
-         * @author Fazle Bari <fazlebarisn@gmail.com>
-         */
-        handleCacheClearClick: function(e) {
-            e.preventDefault();
-            
-            if (!confirm('Are you sure you want to clear the asset cache? This will force regeneration of optimized files.')) {
-                return;
-            }
-            
-            var $btn = $(this);
-            var $status = $('#fbs-opt-cache-status');
-            
-            // Make sure status is visible
-            $status.show();
-            
-            // Disable button and show loading
-            $btn.prop('disabled', true);
-            $status.html('<span class="fbs-opt-loading"></span> Clearing cache...');
-            
-            // Perform AJAX request
-            $.ajax({
-                url: fbsOptAdmin.ajaxUrl,
-                type: 'POST',
-                data: {
-                    action: 'fbs_opt_clear_cache',
-                    nonce: fbsOptAdmin.nonce
-                },
-                success: function(response) {
-                    if (response.success) {
-                        $status.html('<span class="fbs-opt-cleanup-status success">✓ ' + response.data.message + '</span>');
-                        FBSOptimizeAdmin.showSuccess(response.data.message, 4000);
-                        
-                        // Refresh statistics if on statistics tab
-                        if ($('.nav-tab-active').data('tab') === 'statistics') {
-                            FBSOptimizeAdmin.refreshStatistics();
-                        }
-                    } else {
-                        $status.html('<span class="fbs-opt-cleanup-status error">✗ ' + response.data.message + '</span>');
-                        FBSOptimizeAdmin.showError(response.data.message, 5000);
-                    }
-                },
-                error: function() {
-                    $status.html('<span class="fbs-opt-cleanup-status error">✗ Failed to clear cache</span>');
-                    FBSOptimizeAdmin.showError('Failed to clear cache. Please try again.', 5000);
-                },
-                complete: function() {
-                    $btn.prop('disabled', false);
-                    
-                    // Hide status after 5 seconds
-                    setTimeout(function() {
-                        $status.fadeOut();
-                    }, 5000);
-                }
-            });
-        },
+	function collectCurrentModuleStates() {
+		var states = {};
+		$('.fbsseop-ajax-module-toggle').each(function () {
+			states[$(this).data('module')] = $(this).is(':checked') ? 1 : 0;
+		});
+		return states;
+	}
 
-        /**
-         * Handle form submission
-         * @since 1.0.0
-         * @author Fazle Bari <fazlebarisn@gmail.com>
-         */
-        handleFormSubmit: function(e) {
-            var $form = $(this);
-            
-            // Show loading indicator
-            $form.find('input[type="submit"]').prop('disabled', true).val('Saving...');
-            
-            // Re-enable after a short delay
-            setTimeout(function() {
-                $form.find('input[type="submit"]').prop('disabled', false).val('Save Changes');
-            }, 2000);
-        },
+	// 1. Instant Independent Module Toggle via AJAX + Live Auto-Hide
+	$(document).on('change', '.fbsseop-ajax-module-toggle', function () {
+		var $checkbox = $(this);
+		var moduleKey = $checkbox.data('module');
+		var isEnabled = $checkbox.is(':checked') ? 1 : 0;
+		var $card = $checkbox.closest('.fbsseop-module-card');
 
-        /**
-         * Handle toggle switch change
-         * @since 1.0.0
-         * @author Fazle Bari <fazlebarisn@gmail.com>
-         */
-        handleToggleChange: function() {
-            var $toggle = $(this);
-            var $container = $toggle.closest('.fbs-opt-toggle');
-            
-            // Add visual feedback
-            $container.addClass('changing');
-            setTimeout(function() {
-                $container.removeClass('changing');
-            }, 200);
-            
-            // Handle dependent options
-            FBSOptimizeAdmin.updateDependentOptions($toggle);
-        },
+		$card.toggleClass('is-enabled', !!isEnabled).toggleClass('is-disabled', !isEnabled);
+		$card.find('.fbsseop-status-text').text(isEnabled ? '● Active' : '○ Disabled');
 
-        /**
-         * Handle toggle switch click
-         * @since 1.0.0
-         * @author Fazle Bari <fazlebarisn@gmail.com>
-         */
-        handleToggleClick: function(e) {
-            var $toggle = $(this);
-            var $input = $toggle.find('input[type="checkbox"]');
-            
-            if ($input.length > 0) {
-                $input.prop('checked', !$input.prop('checked')).trigger('change');
-            }
-        },
+		if (isEnabled) {
+			$card.find('.fbsseop-configure-link').fadeIn(140);
+		} else {
+			$card.find('.fbsseop-configure-link').fadeOut(140);
+		}
 
-        /**
-         * Handle export button click
-         * @since 1.0.0
-         * @author Fazle Bari <fazlebarisn@gmail.com>
-         */
-        handleExportClick: function(e) {
-            e.preventDefault();
-            
-            // Create and download export file
-            var settings = FBSOptimizeAdmin.getCurrentSettings();
-            var dataStr = JSON.stringify(settings, null, 2);
-            var dataBlob = new Blob([dataStr], {type: 'application/json'});
-            
-            var link = document.createElement('a');
-            link.href = URL.createObjectURL(dataBlob);
-            link.download = 'fbs-optimize-settings.json';
-            link.click();
-        },
+		syncModuleVisibility(collectCurrentModuleStates());
 
-        /**
-         * Handle import button click
-         * @since 1.0.0
-         * @author Fazle Bari <fazlebarisn@gmail.com>
-         */
-        handleImportClick: function(e) {
-            e.preventDefault();
-            
-            var input = document.createElement('input');
-            input.type = 'file';
-            input.accept = '.json';
-            
-            input.onchange = function(event) {
-                var file = event.target.files[0];
-                if (file) {
-                    var reader = new FileReader();
-                    reader.onload = function(e) {
-                        try {
-                            var settings = JSON.parse(e.target.result);
-                            FBSOptimizeAdmin.importSettings(settings);
-                        } catch (error) {
-                            alert('Invalid settings file.');
-                        }
-                    };
-                    reader.readAsText(file);
-                }
-            };
-            
-            input.click();
-        },
+		$.post(fbsseopAdmin.ajaxUrl, {
+			action: 'fbsseop_toggle_module',
+			nonce: fbsseopAdmin.nonce,
+			module: moduleKey,
+			enabled: isEnabled
+		}).done(function (res) {
+			if (res && res.success) {
+				$('#fbsseop-module-counter').html(
+					'<span class="fbsseop-dot"></span> ' +
+					escHtml(res.data.active_count + ' / ' + res.data.total_count + ' Modules Active')
+				);
+				if (res.data.modules) {
+					syncModuleVisibility(res.data.modules);
+				}
+				showToast(res.data.message, false);
+			} else {
+				showToast((res && res.data && res.data.message) || fbsseopAdmin.strings.genericError, true);
+			}
+		});
+	});
 
+	// 1b. Live Auto-Hide for Pro Independent Module Toggles
+	$(document).on('change', '.fbsseop-pro-module-toggle', function () {
+		var $checkbox = $(this);
+		var proKey = $checkbox.data('pro-module');
+		var isEnabled = $checkbox.is(':checked');
+		var $card = $checkbox.closest('.fbsseop-module-card');
 
-        /**
-         * Get current settings
-         * @since 1.0.0
-         * @author Fazle Bari <fazlebarisn@gmail.com>
-         */
-        getCurrentSettings: function() {
-            var settings = {};
-            
-            $('form[action*="options.php"]').find('input, select, textarea').each(function() {
-                var $field = $(this);
-                var name = $field.attr('name');
-                
-                if (name && name.startsWith('fbs_opt_settings')) {
-                    var value = $field.val();
-                    
-                    if ($field.attr('type') === 'checkbox') {
-                        value = $field.is(':checked') ? 1 : 0;
-                    }
-                    
-                    // Parse nested setting structure
-                    var parts = name.match(/fbs_opt_settings\[([^\]]+)\]\[([^\]]+)\]/);
-                    if (parts) {
-                        var section = parts[1];
-                        var option = parts[2];
-                        
-                        if (!settings[section]) {
-                            settings[section] = {};
-                        }
-                        settings[section][option] = value;
-                    }
-                }
-            });
-            
-            return settings;
-        },
+		$card.toggleClass('is-enabled', isEnabled).toggleClass('is-disabled', !isEnabled);
 
-        /**
-         * Import settings
-         * @since 1.0.0
-         * @author Fazle Bari <fazlebarisn@gmail.com>
-         */
-        importSettings: function(settings) {
-            if (!confirm('This will overwrite your current settings. Continue?')) {
-                return;
-            }
-            
-            $.ajax({
-                url: fbsOptAdmin.ajaxUrl,
-                type: 'POST',
-                data: {
-                    action: 'fbs_opt_import_settings',
-                    nonce: fbsOptAdmin.nonce,
-                    settings: JSON.stringify(settings)
-                },
-                success: function(response) {
-                    if (response.success) {
-                        location.reload();
-                    } else {
-                        alert('Failed to import settings.');
-                    }
-                },
-                error: function() {
-                    alert('Failed to import settings.');
-                }
-            });
-        },
+		var $sections = $('.fbsseop-pro-section[data-pro-section="' + proKey + '"]');
+		if (isEnabled) {
+			$sections.stop(true, true).slideDown(160);
+		} else {
+			$sections.stop(true, true).slideUp(160);
+		}
 
-        /**
-         * Refresh statistics
-         * @since 1.0.0
-         * @author Fazle Bari <fazlebarisn@gmail.com>
-         */
-        refreshStatistics: function() {
-            $.ajax({
-                url: fbsOptAdmin.ajaxUrl,
-                type: 'POST',
-                data: {
-                    action: 'fbs_opt_get_stats',
-                    nonce: fbsOptAdmin.nonce
-                },
-                success: function(response) {
-                    if (response.success) {
-                        FBSOptimizeAdmin.updateStatisticsDisplay(response.data);
-                    }
-                }
-            });
-        },
+		var wafOn = $('.fbsseop-pro-module-toggle[data-pro-module="pro_waf"]').is(':checked');
+		var rateOn = $('.fbsseop-pro-module-toggle[data-pro-module="pro_ratelimit"]').is(':checked');
+		if (wafOn || rateOn) {
+			$('#fbsseop-pro-left-panel').stop(true, true).fadeIn(160);
+		} else {
+			$('#fbsseop-pro-left-panel').stop(true, true).fadeOut(160);
+		}
+	});
 
-        /**
-         * Update statistics display
-         * @since 1.0.0
-         * @author Fazle Bari <fazlebarisn@gmail.com>
-         */
-        updateStatisticsDisplay: function(stats) {
-            // Update database statistics
-            $('.fbs-opt-stat-item').each(function() {
-                var $item = $(this);
-                var statType = $item.data('stat');
-                
-                if (stats[statType] !== undefined) {
-                    $item.find('.fbs-opt-stat-number').text(stats[statType].toLocaleString());
-                }
-            });
-        },
+	// 1c. AJAX Settings Form Save (Speed & Database / Headers & Hardening) with admin-post.php fallback
+	$(document).on('submit', '.fbsseop-settings-form', function (e) {
+		e.preventDefault();
 
-        /**
-         * Show beautiful popup notification
-         * @since 1.0.0
-         * @author Fazle Bari <fazlebarisn@gmail.com>
-         */
-        showNotification: function(message, type, duration) {
-            type = type || 'info';
-            duration = duration || 4000;
-            
-            // Create popup container if it doesn't exist
-            if (!$('#fbs-opt-popup-container').length) {
-                $('body').append('<div id="fbs-opt-popup-container"></div>');
-                this.adjustPopupPosition();
-            }
-            
-            // Get icon and colors based on type
-            var iconClass, bgColor, borderColor, textColor;
-            switch(type) {
-                case 'success':
-                    iconClass = 'dashicons-yes-alt';
-                    bgColor = '#d4edda';
-                    borderColor = '#28a745';
-                    textColor = '#155724';
-                    break;
-                case 'error':
-                    iconClass = 'dashicons-warning';
-                    bgColor = '#f8d7da';
-                    borderColor = '#dc3545';
-                    textColor = '#721c24';
-                    break;
-                case 'warning':
-                    iconClass = 'dashicons-warning';
-                    bgColor = '#fff3cd';
-                    borderColor = '#ffc107';
-                    textColor = '#856404';
-                    break;
-                default: // info
-                    iconClass = 'dashicons-info';
-                    bgColor = '#d1ecf1';
-                    borderColor = '#17a2b8';
-                    textColor = '#0c5460';
-            }
-            
-            // Create popup element
-            var popupId = 'fbs-opt-popup-' + Date.now();
-            var $popup = $('<div class="fbs-opt-popup" id="' + popupId + '">' +
-                '<div class="fbs-opt-popup-content">' +
-                    '<div class="fbs-opt-popup-icon">' +
-                        '<span class="dashicons ' + iconClass + '"></span>' +
-                    '</div>' +
-                    '<div class="fbs-opt-popup-message">' + message + '</div>' +
-                    '<button class="fbs-opt-popup-close" type="button">' +
-                        '<span class="dashicons dashicons-no-alt"></span>' +
-                    '</button>' +
-                '</div>' +
-                '<div class="fbs-opt-popup-progress"></div>' +
-            '</div>');
-            
-            // Set colors
-            $popup.css({
-                'background-color': bgColor,
-                'border-left-color': borderColor,
-                'color': textColor
-            });
-            
-            // Add to container
-            $('#fbs-opt-popup-container').append($popup);
-            
-            // Set initial state (off-screen to the right)
-            $popup.css({
-                'transform': 'translateX(100%)',
-                'opacity': '0',
-                'transition': 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)'
-            });
-            
-            // Force a reflow to ensure initial state is applied
-            $popup[0].offsetHeight;
-            
-            // Animate in (slide from right to left)
-            setTimeout(function() {
-                $popup.css({
-                    'transform': 'translateX(0)',
-                    'opacity': '1'
-                });
-            }, 10);
-            
-            // Start progress bar animation
-            $popup.find('.fbs-opt-popup-progress').animate({
-                'width': '100%'
-            }, duration, 'linear');
-            
-            // Auto-hide after duration
-            var hideTimeout = setTimeout(function() {
-                FBSOptimizeAdmin.hideNotification(popupId);
-            }, duration);
-            
-            // Close button click
-            $popup.find('.fbs-opt-popup-close').on('click', function() {
-                clearTimeout(hideTimeout);
-                FBSOptimizeAdmin.hideNotification(popupId);
-            });
-            
-            // Click to dismiss
-            $popup.on('click', function(e) {
-                if (!$(e.target).closest('.fbs-opt-popup-close').length) {
-                    clearTimeout(hideTimeout);
-                    FBSOptimizeAdmin.hideNotification(popupId);
-                }
-            });
-        },
+		var $form = $(this);
+		var $btn = $form.find('button[type="submit"]');
+		if ($btn.prop('disabled')) {
+			return;
+		}
 
-        /**
-         * Hide notification popup
-         * @since 1.0.0
-         * @author Fazle Bari <fazlebarisn@gmail.com>
-         */
-        hideNotification: function(popupId) {
-            var $popup = $('#' + popupId);
-            if ($popup.length) {
-                // Animate out (slide to the right)
-                $popup.css({
-                    'transform': 'translateX(100%)',
-                    'opacity': '0'
-                });
-                
-                // Remove after animation completes
-                setTimeout(function() {
-                    $popup.remove();
-                }, 300);
-            }
-        },
+		var origHtml = $btn.html();
+		$btn.prop('disabled', true).html('<span class="dashicons dashicons-update fbsseop-spin"></span> <span>Saving settings...</span>');
 
-        /**
-         * Show success notification
-         * @since 1.0.0
-         * @author Fazle Bari <fazlebarisn@gmail.com>
-         */
-        showSuccess: function(message, duration) {
-            this.showNotification(message, 'success', duration);
-        },
+		$.post(fbsseopAdmin.ajaxUrl, $form.serialize())
+			.done(function (res) {
+				if (res && res.success) {
+					showToast(res.data.message, false);
+					$btn.html('<span class="dashicons dashicons-yes-alt"></span> <span>Saved!</span>');
+					setTimeout(function () {
+						$btn.prop('disabled', false).html(origHtml);
+					}, 1600);
+				} else {
+					$btn.prop('disabled', false).html(origHtml);
+					showToast((res && res.data && res.data.message) || fbsseopAdmin.strings.genericError, true);
+				}
+			})
+			.fail(function () {
+				// Graceful fallback to native admin-post.php form submission if AJAX is blocked.
+				$btn.prop('disabled', false).html(origHtml);
+				$form.off('submit').trigger('submit');
+			});
+	});
 
-        /**
-         * Show error notification
-         * @since 1.0.0
-         * @author Fazle Bari <fazlebarisn@gmail.com>
-         */
-        showError: function(message, duration) {
-            this.showNotification(message, 'error', duration);
-        },
+	// 1d. 1-Click Universal Cache Purge (Hero Header Button)
+	$('#fbsseop-purge-cache-btn').on('click', function () {
+		var $btn = $(this);
+		var origHtml = $btn.html();
+		$btn.prop('disabled', true).find('span:last').text(fbsseopAdmin.strings.purging || 'Purging cache...');
 
-        /**
-         * Show warning notification
-         * @since 1.0.0
-         * @author Fazle Bari <fazlebarisn@gmail.com>
-         */
-        showWarning: function(message, duration) {
-            this.showNotification(message, 'warning', duration);
-        },
+		$.post(fbsseopAdmin.ajaxUrl, {
+			action: 'fbsseop_purge_cache',
+			nonce: fbsseopAdmin.nonce
+		}).done(function (res) {
+			if (res && res.success) {
+				showToast(res.data.message, false);
+			} else {
+				showToast((res && res.data && res.data.message) || fbsseopAdmin.strings.genericError, true);
+			}
+		}).fail(function () {
+			showToast(fbsseopAdmin.strings.genericError, true);
+		}).always(function () {
+			$btn.prop('disabled', false).html(origHtml);
+		});
+	});
 
-        /**
-         * Show info notification
-         * @since 1.0.0
-         * @author Fazle Bari <fazlebarisn@gmail.com>
-         */
-        showInfo: function(message, duration) {
-            this.showNotification(message, 'info', duration);
-        },
+	// 1d. 1-Click Apply Max PageSpeed / Core Web Vitals Preset
+	$('#fbsseop-apply-cwv-preset').on('click', function () {
+		var recommended = [
+			'preload_lcp_image',
+			'cls_stabilize_builders',
+			'cls_image_dimensions',
+			'deblock_css_imports',
+			'non_blocking_google_fonts',
+			'async_icon_css',
+			'inline_small_css',
+			'unload_unused_assets',
+			'delay_third_party_js',
+			'defer_js',
+			'enable_page_cache',
+			'lazy_load_images',
+			'lazy_load_iframes',
+			'disable_emojis',
+			'disable_dashicons',
+			'clean_wp_head',
+			'heartbeat_control',
+			'disable_embeds',
+			'minify_css'
+		];
 
-        /**
-         * Clear all notifications
-         * @since 1.0.0
-         * @author Fazle Bari <fazlebarisn@gmail.com>
-         */
-        clearAllNotifications: function() {
-            $('#fbs-opt-popup-container .fbs-opt-popup').each(function() {
-                var popupId = $(this).attr('id');
-                FBSOptimizeAdmin.hideNotification(popupId);
-            });
-        },
+		$('.fbsseop-asset-opt-checkbox').each(function () {
+			var opt = $(this).data('opt');
+			if ($.inArray(opt, recommended) !== -1) {
+				$(this).prop('checked', true);
+			}
+		});
 
-        /**
-         * Adjust popup position based on viewport and WordPress admin bar
-         * @since 1.0.0
-         * @author Fazle Bari <fazlebarisn@gmail.com>
-         */
-        adjustPopupPosition: function() {
-            var $container = $('#fbs-opt-popup-container');
-            if (!$container.length) return;
-            
-            var windowWidth = $(window).width();
-            var windowHeight = $(window).height();
-            var adminBarHeight = $('#wpadminbar').length ? $('#wpadminbar').outerHeight() : 0;
-            
-            // Adjust top position based on admin bar
-            var topPosition = Math.max(20, adminBarHeight + 10);
-            
-            // Reset all positioning first
-            $container.css({
-                'left': 'auto',
-                'right': 'auto',
-                'top': 'auto',
-                'max-width': 'none',
-                'width': 'auto'
-            });
-            
-            // Adjust positioning based on screen size
-            if (windowWidth < 600) {
-                // On very small screens, use full width with margins
-                $container.css({
-                    'position': 'fixed',
-                    'top': topPosition + 'px',
-                    'left': '10px',
-                    'right': '10px',
-                    'max-width': (windowWidth - 20) + 'px',
-                    'width': 'auto'
-                });
-            } else if (windowWidth < 782) {
-                // On mobile screens
-                $container.css({
-                    'position': 'fixed',
-                    'top': topPosition + 'px',
-                    'left': '10px',
-                    'right': '10px',
-                    'max-width': Math.min(400, windowWidth - 20) + 'px',
-                    'width': 'auto'
-                });
-            } else {
-                // On desktop screens - ensure it's positioned correctly
-                $container.css({
-                    'position': 'fixed',
-                    'top': topPosition + 'px',
-                    'right': '20px',
-                    'left': 'auto',
-                    'max-width': '400px',
-                    'width': 'auto'
-                });
-            }
-            
-            // Ensure container doesn't go below viewport
-            var containerHeight = $container.outerHeight();
-            if (containerHeight > windowHeight - topPosition - 20) {
-                $container.css('max-height', (windowHeight - topPosition - 20) + 'px');
-                $container.css('overflow-y', 'auto');
-            }
-        },
+		showToast('Max PageSpeed Preset toggled on! Click "Save Speed & Database Settings" below to activate.', false);
+	});
 
-        /**
-         * Handle window resize for popup positioning
-         * @since 1.0.0
-         * @author Fazle Bari <fazlebarisn@gmail.com>
-         */
-        handleWindowResize: function() {
-            // Debounce the resize handler
-            clearTimeout(FBSOptimizeAdmin.resizeTimeout);
-            FBSOptimizeAdmin.resizeTimeout = setTimeout(function() {
-                FBSOptimizeAdmin.adjustPopupPosition();
-            }, 250);
-        },
+	// 2. Manual 1-Click Database Cleanup
+	$('#fbsseop-run-cleanup-btn').on('click', function () {
+		if (!window.confirm(fbsseopAdmin.strings.confirmCleanup)) {
+			return;
+		}
+		var $btn = $(this);
+		var origHtml = $btn.html();
+		$btn.prop('disabled', true).text(fbsseopAdmin.strings.cleaning);
 
-        /**
-         * Handle form submission via AJAX
-         * @since 1.0.0
-         * @author Fazle Bari <fazlebarisn@gmail.com>
-         */
-        handleFormSubmit: function(e) {
-            e.preventDefault();
-            
-            var $form = $(this);
-            var tab = $form.data('tab');
-            var $submitBtn = $form.find('button[type="submit"]');
-            var $statusSpan = $form.find('.fbs-opt-save-status');
-            
-            // Disable submit button and show loading state
-            $submitBtn.prop('disabled', true).addClass('loading');
-            
-            // Collect form data
-            var formData = $form.serializeArray();
-            var settings = {};
-            
-            // Convert form data to nested object structure
-            $.each(formData, function(i, field) {
-                var name = field.name;
-                var value = field.value;
-                
-                // Skip WordPress nonce and action fields
-                if (name === '_wpnonce' || name === '_wp_http_referer' || name === 'option_page') {
-                    return;
-                }
-                
-                // Parse nested field names like "fbs_opt_settings[section][field]"
-                var matches = name.match(/^fbs_opt_settings\[([^\]]+)\]\[([^\]]+)\]$/);
-                if (matches) {
-                    var section = matches[1];
-                    var field = matches[2];
-                    
-                    if (!settings[section]) {
-                        settings[section] = {};
-                    }
-                    settings[section][field] = value;
-                }
-            });
-            
-            // Check if any settings were actually provided
-            var hasSettings = false;
-            for (var section in settings) {
-                if (settings[section] && Object.keys(settings[section]).length > 0) {
-                    hasSettings = true;
-                    break;
-                }
-            }
-            
-            if (!hasSettings) {
-                // No settings to save
-                $submitBtn.prop('disabled', false).removeClass('loading');
-                FBSOptimizeAdmin.showInfo('No settings to save', 2000);
-                return;
-            }
-            
-            // Send AJAX request
-            $.ajax({
-                url: fbsOptAdmin.ajaxUrl,
-                type: 'POST',
-                data: {
-                    action: 'fbs_opt_save_settings',
-                    nonce: fbsOptAdmin.nonce,
-                    settings: settings
-                },
-                success: function(response) {
-                    if (response.success) {
-                        FBSOptimizeAdmin.showSuccess(response.data.message, 3000);
-                    } else {
-                        FBSOptimizeAdmin.showError(response.data.message || 'Save failed', 5000);
-                    }
-                },
-                error: function() {
-                    FBSOptimizeAdmin.showError('Network error occurred. Please check your connection and try again.', 5000);
-                },
-                complete: function() {
-                    // Re-enable submit button
-                    $submitBtn.prop('disabled', false).removeClass('loading');
-                }
-            });
-        },
+		$.post(fbsseopAdmin.ajaxUrl, {
+			action: 'fbsseop_cleanup_database',
+			nonce: fbsseopAdmin.nonce
+		}).done(function (res) {
+			if (res && res.success) {
+				showToast(res.data.message, false);
+			} else {
+				showToast((res && res.data && res.data.message) || fbsseopAdmin.strings.genericError, true);
+			}
+		}).fail(function () {
+			showToast(fbsseopAdmin.strings.genericError, true);
+		}).always(function () {
+			$btn.prop('disabled', false).html(origHtml);
+		});
+	});
 
-        /**
-         * Show progress bar
-         * @since 1.0.0
-         * @author Fazle Bari <fazlebarisn@gmail.com>
-         */
-        showProgress: function(container, progress) {
-            var $container = $(container);
-            var $progressBar = $container.find('.fbs-opt-progress-bar');
-            
-            if ($progressBar.length === 0) {
-                $progressBar = $('<div class="fbs-opt-progress-bar"><div class="fbs-opt-progress-fill"></div></div>');
-                $container.append($progressBar);
-            }
-            
-            $progressBar.find('.fbs-opt-progress-fill').css('width', progress + '%');
-        },
+	// 3. 1-Click Protect wp-content/uploads/
+	$('#fbsseop-protect-uploads-btn').on('click', function () {
+		var $btn = $(this);
+		$btn.prop('disabled', true);
 
-        /**
-         * Initialize dependent options
-         * @since 1.0.0
-         * @author Fazle Bari <fazlebarisn@gmail.com>
-         */
-        initDependentOptions: function() {
-            // Initialize all dependent options based on their parent toggles
-            $('.fbs-opt-dependent-option').each(function() {
-                var $dependentOption = $(this);
-                var dependsOn = $dependentOption.data('depends-on');
-                
-                if (dependsOn) {
-                    var $parentToggle = $('#' + dependsOn);
-                    if ($parentToggle.length) {
-                        FBSOptimizeAdmin.updateDependentOptions($parentToggle);
-                    }
-                }
-            });
-            
-            // Also bind change events to all toggle inputs to ensure dependent options update
-            $('.fbs-opt-toggle input[type="checkbox"]').on('change', function() {
-                FBSOptimizeAdmin.updateDependentOptions($(this));
-            });
-        },
+		$.post(fbsseopAdmin.ajaxUrl, {
+			action: 'fbsseop_protect_uploads',
+			nonce: fbsseopAdmin.nonce
+		}).done(function (res) {
+			if (res && res.success) {
+				$('#fbsseop-uploads-status-text').html('<strong style="color:#059669;">✓ ' + escHtml(res.data.message) + '</strong>');
+				$btn.remove();
+				showToast(res.data.message, false);
+			} else {
+				$btn.prop('disabled', false);
+				showToast((res && res.data && res.data.message) || fbsseopAdmin.strings.genericError, true);
+			}
+		});
+	});
 
-        /**
-         * Update dependent options based on toggle state
-         * @since 1.0.0
-         * @author Fazle Bari <fazlebarisn@gmail.com>
-         * @param {jQuery} $toggle The toggle element that controls dependent options
-         */
-        updateDependentOptions: function($toggle) {
-            var toggleId = $toggle.attr('id');
-            var isChecked = $toggle.is(':checked');
-            
-            // Find all dependent options that depend on this toggle
-            $('.fbs-opt-dependent-option[data-depends-on="' + toggleId + '"]').each(function() {
-                var $dependentOption = $(this);
-                
-                if (isChecked) {
-                    // Enable the dependent option
-                    $dependentOption.removeClass('disabled');
-                    $dependentOption.find('select, input, textarea').prop('disabled', false);
-                    $dependentOption.show(); // Make sure it's visible
-                } else {
-                    // Disable the dependent option
-                    $dependentOption.addClass('disabled');
-                    $dependentOption.find('select, input, textarea').prop('disabled', true);
-                    $dependentOption.hide(); // Hide when disabled
-                }
-            });
-        },
+	// 4. 1-Click Deactivate High-Risk Plugin
+	$(document).on('click', '.fbsseop-deactivate-risky', function () {
+		var $btn = $(this);
+		var basename = $btn.data('plugin');
+		$btn.prop('disabled', true);
 
-        /**
-         * Validate form
-         * @since 1.0.0
-         * @author Fazle Bari <fazlebarisn@gmail.com>
-         */
-        validateForm: function($form) {
-            var isValid = true;
-            var errors = [];
-            
-            // Check required fields
-            $form.find('[required]').each(function() {
-                var $field = $(this);
-                var value = $field.val();
-                
-                if (!value || value.trim() === '') {
-                    isValid = false;
-                    errors.push($field.attr('name') + ' is required.');
-                    $field.addClass('error');
-                } else {
-                    $field.removeClass('error');
-                }
-            });
-            
-            // Check numeric fields
-            $form.find('input[type="number"]').each(function() {
-                var $field = $(this);
-                var value = parseInt($field.val());
-                var min = parseInt($field.attr('min'));
-                var max = parseInt($field.attr('max'));
-                
-                if (isNaN(value) || (min !== undefined && value < min) || (max !== undefined && value > max)) {
-                    isValid = false;
-                    errors.push($field.attr('name') + ' must be a valid number.');
-                    $field.addClass('error');
-                } else {
-                    $field.removeClass('error');
-                }
-            });
-            
-            if (!isValid) {
-                FBSOptimizeAdmin.showNotification('Please fix the following errors: ' + errors.join(', '), 'error');
-            }
-            
-            return isValid;
-        }
-    };
+		$.post(fbsseopAdmin.ajaxUrl, {
+			action: 'fbsseop_deactivate_risky_plugin',
+			nonce: fbsseopAdmin.nonce,
+			plugin: basename
+		}).done(function (res) {
+			if (res && res.success) {
+				$btn.closest('.fbsseop-risky-item').fadeOut(200, function () {
+					$(this).remove();
+				});
+				showToast(res.data.message, false);
+			} else {
+				$btn.prop('disabled', false);
+				showToast((res && res.data && res.data.message) || fbsseopAdmin.strings.genericError, true);
+			}
+		});
+	});
 
+	// 5. Clear Failed Login Lockouts
+	$('#fbsseop-clear-lockouts-btn').on('click', function () {
+		var $btn = $(this);
+		$btn.prop('disabled', true);
+
+		$.post(fbsseopAdmin.ajaxUrl, {
+			action: 'fbsseop_clear_lockouts',
+			nonce: fbsseopAdmin.nonce
+		}).done(function (res) {
+			if (res && res.success) {
+				showToast(res.data.message, false);
+				window.location.reload();
+			} else {
+				$btn.prop('disabled', false);
+			}
+		});
+	});
+
+	function sevBadgeClass(sev) {
+		if (sev === 'CRITICAL') {
+			return 'fbsseop-sev--critical';
+		}
+		if (sev === 'HIGH') {
+			return 'fbsseop-sev--high';
+		}
+		if (sev === 'MEDIUM') {
+			return 'fbsseop-sev--medium';
+		}
+		return 'fbsseop-sev--info';
+	}
+
+	var scanStages = [
+		{ pct: 12, label: 'Layer 1 / 6: Auditing root PHP files & official WordPress.org Core MD5 checksums...' },
+		{ pct: 28, label: 'Layer 2 / 6: Inspecting wp-content/uploads/ shells & mu-plugins persistence...' },
+		{ pct: 48, label: 'Layer 3 / 6: Scanning plugin & theme heuristics against official WP.org checksums...' },
+		{ pct: 68, label: 'Layer 4 / 6: Auditing database code snippets (wp_snippets, Elementor, WPCode, HFCM) & WP-Cron...' },
+		{ pct: 84, label: 'Layer 5 / 6: Reflecting user-concealment hooks, rogue admins & Application Passwords...' },
+		{ pct: 93, label: 'Layer 6 / 6: Running live Visitor vs. Googlebot cloaked SEO spam loopback check...' }
+	];
+
+	function buildScanProgressHtml() {
+		var chips = [
+			'Root & Core MD5',
+			'Uploads & MU-Plugins',
+			'Plugin/Theme Checksums',
+			'DB Snippets & Cron',
+			'Hook & Admin Audit',
+			'Googlebot Cloaking'
+		];
+		var html = '<div class="fbsseop-scan-progress" id="fbsseop-scan-progress-card">';
+		html += '<div class="fbsseop-scan-progress__top">';
+		html += '<div class="fbsseop-scan-progress__status"><span class="dashicons dashicons-update fbsseop-spin"></span><strong id="fbsseop-scan-stage-label">' + escHtml(scanStages[0].label) + '</strong></div>';
+		html += '<div class="fbsseop-scan-progress__meta"><span id="fbsseop-scan-pct">12%</span><span class="fbsseop-scan-progress__sep">•</span><span id="fbsseop-scan-elapsed">0.0s</span></div>';
+		html += '</div>';
+		html += '<div class="fbsseop-scan-progress__track"><div class="fbsseop-scan-progress__fill" id="fbsseop-scan-bar-fill" style="width:12%;"></div></div>';
+		html += '<div class="fbsseop-scan-stages">';
+		for (var i = 0; i < chips.length; i++) {
+			var cls = i === 0 ? ' is-active' : '';
+			html += '<div class="fbsseop-scan-stage' + cls + '" data-stage-idx="' + i + '"><span class="fbsseop-scan-stage__dot"></span><span>' + escHtml(chips[i]) + '</span></div>';
+		}
+		html += '</div></div>';
+		return html;
+	}
+
+	function updateScanProgressStage(stageIdx) {
+		var st = scanStages[stageIdx];
+		if (!st) {
+			return;
+		}
+		$('#fbsseop-scan-stage-label').text(st.label);
+		$('#fbsseop-scan-pct').text(st.pct + '%');
+		$('#fbsseop-scan-bar-fill').css('width', st.pct + '%');
+		$('.fbsseop-scan-stage').each(function () {
+			var idx = parseInt($(this).attr('data-stage-idx'), 10);
+			$(this).toggleClass('is-done', idx < stageIdx).toggleClass('is-active', idx === stageIdx);
+		});
+	}
+
+	// 6. Run Deep Malware, Database Rootkit, Cloaking & Hidden-Admin Scan
+	$('#fbsseop-run-scan-btn').on('click', function () {
+		var $btn = $(this);
+		var $results = $('#fbsseop-scan-results');
+		var startTs = Date.now();
+		var currentStage = 0;
+
+		$btn.prop('disabled', true);
+		$btn.find('.dashicons').addClass('fbsseop-spin');
+		$btn.find('span:last').text(fbsseopAdmin.strings.scanning);
+		$results.show().html(buildScanProgressHtml());
+
+		var elapsedTimer = setInterval(function () {
+			var secs = ((Date.now() - startTs) / 1000).toFixed(1);
+			$('#fbsseop-scan-elapsed').text(secs + 's');
+		}, 150);
+
+		var stageTimer = setInterval(function () {
+			if (currentStage < scanStages.length - 1) {
+				currentStage++;
+				updateScanProgressStage(currentStage);
+			}
+		}, 850);
+
+		function stopProgressTimers() {
+			clearInterval(elapsedTimer);
+			clearInterval(stageTimer);
+		}
+
+		$.post(fbsseopAdmin.ajaxUrl, {
+			action: 'fbsseop_run_scan',
+			nonce: fbsseopAdmin.nonce
+		}).done(function (res) {
+			stopProgressTimers();
+
+			if (!res || !res.success) {
+				$results.html('<div class="fbsseop-toast fbsseop-toast--error">' + escHtml((res && res.data && res.data.message) || fbsseopAdmin.strings.genericError) + '</div>');
+				return;
+			}
+
+			var d = res.data;
+			var html = '';
+
+			if (d.total_issues === 0) {
+				html += '<div class="fbsseop-toast"><span class="dashicons dashicons-yes-alt"></span><span>' + escHtml(d.message) + ' (' + escHtml(d.scanned_files) + ' PHP files inspected)</span></div>';
+			} else {
+				html += '<div class="fbsseop-toast fbsseop-toast--error"><span class="dashicons dashicons-warning"></span><span>' + escHtml(d.message) + ' (' + escHtml(d.scanned_files) + ' PHP files inspected)</span></div>';
+			}
+
+			if (d.verified_clean_files && d.verified_clean_files > 0) {
+				html += '<div class="fbsseop-verified-note">✓ <strong>' + escHtml(d.verified_clean_files) + ' vendor PHP file(s)</strong> matched eval/shell heuristics but were cryptographically verified 100% identical to official WordPress.org plugin checksums (false positives suppressed).</div>';
+			}
+
+			// 6a. Front-End Live DOM & Googlebot Cloaked SEO Spam
+			if (d.frontend_threats && d.frontend_threats.length > 0) {
+				html += '<h3 class="fbsseop-scan-section-title"><span class="dashicons dashicons-admin-site-alt3"></span><span>Front-End Hidden SEO Spam & Search-Engine Cloaking (' + d.frontend_threats.length + ')</span></h3>';
+				html += '<div class="fbsseop-table-wrap"><table class="fbsseop-scan-table"><thead><tr><th>Severity</th><th>HTTP View</th><th>Cloaked / Spam Target</th><th>Forensic Detail</th></tr></thead><tbody>';
+				$.each(d.frontend_threats, function (_, ft) {
+					html += '<tr>';
+					html += '<td><span class="fbsseop-sev ' + sevBadgeClass(ft.severity) + '">' + escHtml(ft.severity) + '</span></td>';
+					html += '<td><strong>' + escHtml(ft.view) + '</strong></td>';
+					html += '<td><code>' + escHtml(ft.url) + '</code></td>';
+					html += '<td><div>' + escHtml(ft.reason) + '</div>';
+					if (ft.preview) {
+						html += '<code class="fbsseop-code-inline-preview">' + escHtml(ft.preview) + '</code>';
+					}
+					html += '</td></tr>';
+				});
+				html += '</tbody></table></div>';
+			}
+
+			// 6b. Flagged Database Snippets, CPTs, Options & WP-Cron Persistence
+			if (d.db_threats && d.db_threats.length > 0) {
+				html += '<h3 class="fbsseop-scan-section-title"><span class="dashicons dashicons-database"></span><span>Flagged Database Snippets, Options & WP-Cron Persistence (' + d.db_threats.length + ')</span></h3>';
+				html += '<div class="fbsseop-table-wrap"><table class="fbsseop-scan-table"><thead><tr><th>Severity</th><th>Database Location</th><th>Matched Signatures</th><th>Direct-DB Actions</th></tr></thead><tbody>';
+				$.each(d.db_threats, function (_, dbItem) {
+					var src = dbItem.source || 'wp_options';
+					var hookAttr = dbItem.hook_name || '';
+					html += '<tr>';
+					html += '<td><span class="fbsseop-sev ' + sevBadgeClass(dbItem.severity) + '">' + escHtml(dbItem.severity) + '</span></td>';
+					html += '<td><code>' + escHtml(dbItem.name) + '</code></td>';
+					html += '<td>' + escHtml(dbItem.reason) + '</td>';
+					html += '<td class="fbsseop-td-actions"><div class="fbsseop-row-actions">';
+					html += '<button type="button" class="fbsseop-btn fbsseop-btn--sm fbsseop-view-db-code-btn" data-source="' + escHtml(src) + '" data-rowid="' + escHtml(dbItem.row_id) + '" data-hook="' + escHtml(hookAttr) + '">View Full Code</button>';
+					if (dbItem.can_disable) {
+						html += '<button type="button" class="fbsseop-btn fbsseop-btn--sm fbsseop-btn--warn fbsseop-remediate-snippet-btn" data-mode="deactivate" data-source="' + escHtml(src) + '" data-rowid="' + escHtml(dbItem.row_id) + '">Deactivate</button>';
+					}
+					if (dbItem.can_delete) {
+						var delLabel = src === 'wp_cron' ? 'Unschedule' : 'Delete';
+						html += '<button type="button" class="fbsseop-btn fbsseop-btn--sm fbsseop-btn--danger fbsseop-remediate-snippet-btn" data-mode="delete" data-source="' + escHtml(src) + '" data-rowid="' + escHtml(dbItem.row_id) + '" data-hook="' + escHtml(hookAttr) + '">' + escHtml(delLabel) + '</button>';
+					}
+					html += '</div></td></tr>';
+				});
+				html += '</tbody></table></div>';
+			}
+
+			// 6c. Hidden or Rogue Administrator Accounts
+			var hiddenUsers = (d.hidden_audit && d.hidden_audit.hidden_users) ? d.hidden_audit.hidden_users : [];
+			if (hiddenUsers.length > 0) {
+				html += '<h3 class="fbsseop-scan-section-title"><span class="dashicons dashicons-admin-users"></span><span>Hidden, Rogue or Anomalous Admin Accounts (' + hiddenUsers.length + ')</span></h3>';
+				html += '<div class="fbsseop-table-wrap"><table class="fbsseop-scan-table"><thead><tr><th>User ID</th><th>Login & Email</th><th>Registered</th><th>Forensic Anomaly</th><th>Direct-DB Action</th></tr></thead><tbody>';
+				$.each(hiddenUsers, function (_, u) {
+					var emailDisplay = u.user_email ? escHtml(u.user_email) : '<span class="fbsseop-sev fbsseop-sev--critical">EMPTY EMAIL</span>';
+					html += '<tr>';
+					html += '<td><strong>#' + escHtml(u.ID) + '</strong></td>';
+					html += '<td><strong>' + escHtml(u.user_login) + '</strong><br><small>' + emailDisplay + '</small></td>';
+					html += '<td><code>' + escHtml(u.user_registered || '—') + '</code></td>';
+					html += '<td>' + escHtml(u.hidden_type) + '</td>';
+					html += '<td class="fbsseop-td-actions"><div class="fbsseop-row-actions">';
+					if (u.is_current) {
+						html += '<span class="fbsseop-sev fbsseop-sev--info">Current Session (Protected)</span>';
+					} else {
+						html += '<button type="button" class="fbsseop-btn fbsseop-btn--sm fbsseop-btn--danger fbsseop-force-delete-user-btn" data-userid="' + escHtml(u.ID) + '">Force Delete User</button>';
+						if (d.is_pro) {
+							html += '<button type="button" class="fbsseop-btn fbsseop-btn--sm fbsseop-pro-disarm-user-btn" data-userid="' + escHtml(u.ID) + '">Disarm Role (Pro)</button>';
+						}
+					}
+					html += '</div></td></tr>';
+				});
+				html += '</tbody></table></div>';
+			}
+
+			// 6c-2. Pro User Guard Non-Whitelisted Elevated User Violations
+			if (d.user_violations && d.user_violations.length > 0) {
+				html += '<h3 class="fbsseop-scan-section-title"><span class="dashicons dashicons-shield"></span><span>Unapproved Elevated Accounts — Pro Admin Whitelist Guard (' + d.user_violations.length + ')</span></h3>';
+				html += '<div class="fbsseop-table-wrap"><table class="fbsseop-scan-table"><thead><tr><th>Severity</th><th>User ID</th><th>Login & Email</th><th>Capability Violation</th><th>1-Click Actions</th></tr></thead><tbody>';
+				$.each(d.user_violations, function (_, uv) {
+					var loginLabel = uv.user_login ? escHtml(uv.user_login) : '<span class="fbsseop-sev fbsseop-sev--high">ORPHANED USERMETA</span>';
+					var emailSub = uv.user_email ? escHtml(uv.user_email) : 'No matching wp_users record';
+					html += '<tr>';
+					html += '<td><span class="fbsseop-sev fbsseop-sev--high">HIGH</span></td>';
+					html += '<td><strong>#' + escHtml(uv.user_id) + '</strong></td>';
+					html += '<td><strong>' + loginLabel + '</strong><br><small>' + emailSub + '</small></td>';
+					html += '<td>' + escHtml(uv.reason) + '</td>';
+					html += '<td class="fbsseop-td-actions"><div class="fbsseop-row-actions">';
+					if (uv.user_login && d.is_pro) {
+						html += '<button type="button" class="fbsseop-btn fbsseop-btn--sm fbsseop-btn--emerald fbsseop-pro-approve-user-btn" data-userid="' + escHtml(uv.user_id) + '">Approve Admin (Pro)</button>';
+					}
+					if (d.is_pro) {
+						html += '<button type="button" class="fbsseop-btn fbsseop-btn--sm fbsseop-btn--warn fbsseop-pro-disarm-user-btn" data-userid="' + escHtml(uv.user_id) + '">Disarm Role (Pro)</button>';
+					}
+					html += '<button type="button" class="fbsseop-btn fbsseop-btn--sm fbsseop-btn--danger fbsseop-force-delete-user-btn" data-userid="' + escHtml(uv.user_id) + '">Force Delete User</button>';
+					html += '</div></td></tr>';
+				});
+				html += '</tbody></table></div>';
+			}
+
+			// 6d. User-Concealment & Admin UI Hook Reflection
+			var suspHooks = (d.hidden_audit && d.hidden_audit.suspicious_hooks) ? d.hidden_audit.suspicious_hooks : [];
+			if (suspHooks.length > 0) {
+				html += '<h3 class="fbsseop-scan-section-title"><span class="dashicons dashicons-visibility"></span><span>User-Concealment & Admin UI Hook Reflection (' + suspHooks.length + ')</span></h3>';
+				html += '<div class="fbsseop-table-wrap"><table class="fbsseop-scan-table"><thead><tr><th>Severity</th><th>Hook</th><th>Callback</th><th>Source File & Line</th><th>Assessment</th></tr></thead><tbody>';
+				$.each(suspHooks, function (_, hk) {
+					var loc = hk.file ? (hk.file + (hk.line ? ':' + hk.line : '')) : 'Dynamic / Database Execution';
+					html += '<tr>';
+					html += '<td><span class="fbsseop-sev ' + sevBadgeClass(hk.severity) + '">' + escHtml(hk.severity) + '</span></td>';
+					html += '<td><code>' + escHtml(hk.hook) + '</code> <small>(p:' + escHtml(hk.priority) + ')</small></td>';
+					html += '<td><code>' + escHtml(hk.callback) + '</code></td>';
+					html += '<td><code>' + escHtml(loc) + '</code></td>';
+					html += '<td>' + escHtml(hk.reason) + '</td>';
+					html += '</tr>';
+				});
+				html += '</tbody></table></div>';
+			}
+
+			// 6e. Flagged Filesystem Findings Table
+			if (d.findings && d.findings.length > 0) {
+				html += '<h3 class="fbsseop-scan-section-title"><span class="dashicons dashicons-media-code"></span><span>Flagged Filesystem Findings (' + d.findings.length + ')</span></h3>';
+				html += '<div class="fbsseop-table-wrap"><table class="fbsseop-scan-table"><thead><tr><th>Severity</th><th>File</th><th>Reason</th><th>Actions</th></tr></thead><tbody>';
+				$.each(d.findings, function (_, item) {
+					html += '<tr>';
+					html += '<td><span class="fbsseop-sev ' + sevBadgeClass(item.severity) + '">' + escHtml(item.severity) + '</span></td>';
+					html += '<td><code>' + escHtml(item.file) + '</code></td>';
+					html += '<td>' + escHtml(item.reason) + '</td>';
+					html += '<td class="fbsseop-td-actions"><div class="fbsseop-row-actions">';
+					html += '<button type="button" class="fbsseop-btn fbsseop-btn--sm fbsseop-preview-file-btn" data-file="' + escHtml(item.file) + '">Preview</button>';
+					if (item.can_delete) {
+						if (d.is_pro) {
+							html += '<button type="button" class="fbsseop-btn fbsseop-btn--sm fbsseop-btn--danger fbsseop-pro-delete-file-btn" data-file="' + escHtml(item.file) + '">Delete (Pro)</button>';
+						} else {
+							html += '<a href="' + escHtml(fbsseopAdmin.proUrl) + '" target="_blank" rel="noopener" class="fbsseop-btn fbsseop-btn--sm">1-Click Delete (Pro)</a>';
+						}
+					}
+					html += '</div></td></tr>';
+				});
+				html += '</tbody></table></div>';
+			}
+
+			// 6f. Collapsed Active Database Code Snippets Inventory (Read-Only View Full Code)
+			if (d.active_snippets && d.active_snippets.length > 0) {
+				var flaggedCount = 0;
+				$.each(d.active_snippets, function (_, sItem) {
+					if (sItem.is_flagged) {
+						flaggedCount++;
+					}
+				});
+
+				var summaryIcon = flaggedCount === 0 ? 'dashicons-yes-alt is-clean' : 'dashicons-editor-code';
+				var summaryText = flaggedCount === 0
+					? d.active_snippets.length + ' Active Database Snippet(s) Inspected & Verified Clean'
+					: d.active_snippets.length + ' Active Database Snippet(s) in MySQL (' + flaggedCount + ' flagged above)';
+
+				html += '<details class="fbsseop-audit-drawer">';
+				html += '<summary class="fbsseop-audit-drawer__summary">';
+				html += '<span class="fbsseop-audit-drawer__left"><span class="dashicons ' + summaryIcon + '"></span><strong>' + escHtml(summaryText) + '</strong></span>';
+				html += '<span class="fbsseop-audit-drawer__Action">Click to View Forensic Inventory ▾</span>';
+				html += '</summary>';
+				html += '<div class="fbsseop-audit-drawer__body">';
+				html += '<p style="margin:0 0 10px;font-size:12.5px;color:#475569;">Queried directly via raw SQL so self-hiding admin table rootkits (such as <code>SnCache</code> CSS/JS row hiders) cannot conceal active PHP/HTML snippets.</p>';
+				html += '<div class="fbsseop-table-wrap" style="margin-bottom:0;"><table class="fbsseop-scan-table"><thead><tr><th>Status</th><th>Source Table</th><th>ID & Snippet Name</th><th>Scope / Size</th><th>Inspect</th></tr></thead><tbody>';
+				$.each(d.active_snippets, function (_, sn) {
+					var stBadge = sn.is_flagged
+						? '<span class="fbsseop-sev fbsseop-sev--critical">FLAGGED</span>'
+						: '<span class="fbsseop-sev fbsseop-sev--ok">CLEAN</span>';
+					html += '<tr>';
+					html += '<td>' + stBadge + '</td>';
+					html += '<td><code>' + escHtml(sn.table) + '</code></td>';
+					html += '<td><strong>#' + escHtml(sn.row_id) + ' — ' + escHtml(sn.name) + '</strong></td>';
+					html += '<td>' + escHtml(sn.scope) + ' (' + escHtml(sn.code_len) + ' B)</td>';
+					html += '<td class="fbsseop-td-actions"><div class="fbsseop-row-actions">';
+					html += '<button type="button" class="fbsseop-btn fbsseop-btn--sm fbsseop-view-db-code-btn" data-source="' + escHtml(sn.source) + '" data-rowid="' + escHtml(sn.row_id) + '">View Full Code</button>';
+					html += '</div></td></tr>';
+				});
+				html += '</tbody></table></div></div></details>';
+			}
+
+			// 6g. Active REST API Application Passwords Audit
+			if (d.app_passwords && d.app_passwords.length > 0) {
+				html += '<h3 class="fbsseop-scan-section-title"><span class="dashicons dashicons-admin-network"></span><span>Active Application Passwords Audit (' + d.app_passwords.length + ')</span></h3>';
+				html += '<div class="fbsseop-table-wrap"><table class="fbsseop-scan-table"><thead><tr><th>User</th><th>App Password Name</th><th>Created</th><th>Last Used & IP</th><th>Action</th></tr></thead><tbody>';
+				$.each(d.app_passwords, function (_, ap) {
+					var rolePill = ap.is_admin ? ' <span class="fbsseop-sev fbsseop-sev--high">ADMIN</span>' : '';
+					html += '<tr>';
+					html += '<td><strong>' + escHtml(ap.user_login) + '</strong>' + rolePill + '</td>';
+					html += '<td><code>' + escHtml(ap.name) + '</code></td>';
+					html += '<td>' + escHtml(ap.created) + '</td>';
+					html += '<td>' + escHtml(ap.last_used) + ' (' + escHtml(ap.last_ip) + ')</td>';
+					html += '<td class="fbsseop-td-actions"><div class="fbsseop-row-actions"><button type="button" class="fbsseop-btn fbsseop-btn--sm fbsseop-btn--danger fbsseop-revoke-app-pass-btn" data-userid="' + escHtml(ap.user_id) + '" data-uuid="' + escHtml(ap.uuid) + '">Revoke</button></div></td>';
+					html += '</tr>';
+				});
+				html += '</tbody></table></div>';
+			}
+
+			// Snap progress bar to 100% cleanly before revealing final report
+			$('#fbsseop-scan-pct').text('100%');
+			$('#fbsseop-scan-bar-fill').css('width', '100%');
+			$('.fbsseop-scan-stage').removeClass('is-active').addClass('is-done');
+			$('#fbsseop-scan-stage-label').text('100% — Deep Forensic Scan Complete!');
+
+			setTimeout(function () {
+				$results.html(html);
+			}, 260);
+		}).fail(function () {
+			stopProgressTimers();
+			$results.html('<div class="fbsseop-toast fbsseop-toast--error">' + escHtml(fbsseopAdmin.strings.genericError) + '</div>');
+		}).always(function () {
+			$btn.prop('disabled', false);
+			$btn.find('.dashicons').removeClass('fbsseop-spin');
+			$btn.find('span:last').text(fbsseopAdmin.strings.scanBtnLabel);
+		});
+	});
+
+	// 7. File & Database Full Code Preview Modal
+	$(document).on('click', '.fbsseop-preview-file-btn', function () {
+		var file = $(this).data('file');
+		$('#fbsseop-preview-title').text('Inspecting File: ' + file);
+		$('#fbsseop-preview-code').text('Loading file snippet...');
+		$('#fbsseop-preview-modal').slideDown(160);
+
+		$.post(fbsseopAdmin.ajaxUrl, {
+			action: 'fbsseop_preview_file',
+			nonce: fbsseopAdmin.nonce,
+			file: file
+		}).done(function (res) {
+			if (res && res.success) {
+				$('#fbsseop-preview-code').text(res.data.content);
+			} else {
+				$('#fbsseop-preview-code').text((res && res.data && res.data.message) || 'Unable to load preview.');
+			}
+		});
+	});
+
+	$(document).on('click', '.fbsseop-view-db-code-btn', function () {
+		var $btn = $(this);
+		$('#fbsseop-preview-title').text('Loading database payload...');
+		$('#fbsseop-preview-code').text('Querying database record directly...');
+		$('#fbsseop-preview-modal').slideDown(160);
+
+		$.post(fbsseopAdmin.ajaxUrl, {
+			action: 'fbsseop_view_db_code',
+			nonce: fbsseopAdmin.nonce,
+			source: $btn.data('source'),
+			row_id: $btn.data('rowid') || 0,
+			hook_name: $btn.data('hook') || ''
+		}).done(function (res) {
+			if (res && res.success) {
+				$('#fbsseop-preview-title').text('Database Payload: ' + res.data.title);
+				$('#fbsseop-preview-code').text(res.data.content);
+			} else {
+				$('#fbsseop-preview-code').text((res && res.data && res.data.message) || 'Unable to load database payload.');
+			}
+		});
+	});
+
+	$('#fbsseop-close-modal').on('click', function () {
+		$('#fbsseop-preview-modal').slideUp(150);
+	});
+
+	// 7b. Free Direct-DB Remediation Actions (Snippets, Rogue Users, Application Passwords & Session Invalidation)
+	$(document).on('click', '.fbsseop-remediate-snippet-btn', function () {
+		var $btn = $(this);
+		var mode = $btn.data('mode');
+		var confirmMsg = mode === 'deactivate'
+			? fbsseopAdmin.strings.confirmDeactivateSnippet
+			: fbsseopAdmin.strings.confirmDeleteSnippet;
+
+		if (!window.confirm(confirmMsg)) {
+			return;
+		}
+
+		$btn.prop('disabled', true);
+
+		$.post(fbsseopAdmin.ajaxUrl, {
+			action: 'fbsseop_remediate_snippet',
+			nonce: fbsseopAdmin.nonce,
+			mode: mode,
+			source: $btn.data('source'),
+			row_id: $btn.data('rowid') || 0,
+			hook_name: $btn.data('hook') || ''
+		}).done(function (res) {
+			if (res && res.success) {
+				if (mode === 'delete') {
+					$btn.closest('tr').fadeOut(200, function () { $(this).remove(); });
+				} else {
+					$btn.text('Deactivated').removeClass('fbsseop-btn--warn');
+				}
+				showToast(res.data.message, false);
+			} else {
+				$btn.prop('disabled', false);
+				showToast((res && res.data && res.data.message) || fbsseopAdmin.strings.genericError, true);
+			}
+		}).fail(function () {
+			$btn.prop('disabled', false);
+			showToast(fbsseopAdmin.strings.genericError, true);
+		});
+	});
+
+	$(document).on('click', '.fbsseop-force-delete-user-btn', function () {
+		if (!window.confirm(fbsseopAdmin.strings.confirmForceDeleteUser)) {
+			return;
+		}
+		var $btn = $(this);
+		$btn.prop('disabled', true);
+
+		$.post(fbsseopAdmin.ajaxUrl, {
+			action: 'fbsseop_force_delete_user',
+			nonce: fbsseopAdmin.nonce,
+			user_id: $btn.data('userid')
+		}).done(function (res) {
+			if (res && res.success) {
+				$btn.closest('tr').fadeOut(200, function () { $(this).remove(); });
+				showToast(res.data.message, false);
+			} else {
+				$btn.prop('disabled', false);
+				showToast((res && res.data && res.data.message) || fbsseopAdmin.strings.genericError, true);
+			}
+		}).fail(function () {
+			$btn.prop('disabled', false);
+			showToast(fbsseopAdmin.strings.genericError, true);
+		});
+	});
+
+	$(document).on('click', '.fbsseop-revoke-app-pass-btn', function () {
+		if (!window.confirm(fbsseopAdmin.strings.confirmRevokeAppPass)) {
+			return;
+		}
+		var $btn = $(this);
+		$btn.prop('disabled', true);
+
+		$.post(fbsseopAdmin.ajaxUrl, {
+			action: 'fbsseop_revoke_app_password',
+			nonce: fbsseopAdmin.nonce,
+			user_id: $btn.data('userid'),
+			uuid: $btn.data('uuid')
+		}).done(function (res) {
+			if (res && res.success) {
+				$btn.closest('tr').fadeOut(200, function () { $(this).remove(); });
+				showToast(res.data.message, false);
+			} else {
+				$btn.prop('disabled', false);
+				showToast((res && res.data && res.data.message) || fbsseopAdmin.strings.genericError, true);
+			}
+		}).fail(function () {
+			$btn.prop('disabled', false);
+			showToast(fbsseopAdmin.strings.genericError, true);
+		});
+	});
+
+	$('#fbsseop-post-cleanup-btn').on('click', function () {
+		if (!window.confirm(fbsseopAdmin.strings.confirmPostCleanup)) {
+			return;
+		}
+		var $btn = $(this);
+		var origHtml = $btn.html();
+		$btn.prop('disabled', true).find('span:last').text(fbsseopAdmin.strings.postCleaning);
+
+		$.post(fbsseopAdmin.ajaxUrl, {
+			action: 'fbsseop_post_cleanup_purge',
+			nonce: fbsseopAdmin.nonce
+		}).done(function (res) {
+			if (res && res.success) {
+				showToast(res.data.message, false);
+			} else {
+				showToast((res && res.data && res.data.message) || fbsseopAdmin.strings.genericError, true);
+			}
+		}).fail(function () {
+			showToast(fbsseopAdmin.strings.genericError, true);
+		}).always(function () {
+			$btn.prop('disabled', false).html(origHtml);
+		});
+	});
+
+	// 8. Pro Remediation Actions (Active when FBS Secure Optimize Pro is installed)
+	$(document).on('click', '.fbsseop-pro-delete-file-btn', function () {
+		if (!window.confirm(fbsseopAdmin.strings.confirmDelete)) {
+			return;
+		}
+		var $btn = $(this);
+		var file = $btn.data('file');
+		$btn.prop('disabled', true);
+
+		$.post(fbsseopAdmin.ajaxUrl, {
+			action: 'fbsseop_pro_delete_file',
+			nonce: fbsseopAdmin.nonce,
+			file: file
+		}).done(function (res) {
+			if (res && res.success) {
+				$btn.closest('tr').fadeOut(200, function () { $(this).remove(); });
+				showToast(res.data.message, false);
+			} else {
+				$btn.prop('disabled', false);
+				showToast((res && res.data && res.data.message) || fbsseopAdmin.strings.genericError, true);
+			}
+		});
+	});
+
+	$(document).on('click', '.fbsseop-pro-delete-db-btn', function () {
+		if (!window.confirm(fbsseopAdmin.strings.confirmDelete)) {
+			return;
+		}
+		var $btn = $(this);
+		$btn.prop('disabled', true);
+
+		$.post(fbsseopAdmin.ajaxUrl, {
+			action: 'fbsseop_pro_delete_db_threat',
+			nonce: fbsseopAdmin.nonce,
+			table: $btn.data('table'),
+			row_id: $btn.data('rowid')
+		}).done(function (res) {
+			if (res && res.success) {
+				$btn.closest('tr').fadeOut(200, function () { $(this).remove(); });
+				showToast(res.data.message, false);
+			} else {
+				$btn.prop('disabled', false);
+				showToast((res && res.data && res.data.message) || fbsseopAdmin.strings.genericError, true);
+			}
+		});
+	});
+
+	$(document).on('click', '.fbsseop-pro-approve-user-btn', function () {
+		var $btn = $(this);
+		$btn.prop('disabled', true);
+
+		$.post(fbsseopAdmin.ajaxUrl, {
+			action: 'fbsseop_pro_approve_user',
+			nonce: fbsseopAdmin.nonce,
+			user_id: $btn.data('userid')
+		}).done(function (res) {
+			if (res && res.success) {
+				$btn.closest('tr').fadeOut(200, function () { $(this).remove(); });
+				showToast(res.data.message, false);
+			} else {
+				$btn.prop('disabled', false);
+				showToast((res && res.data && res.data.message) || fbsseopAdmin.strings.genericError, true);
+			}
+		}).fail(function () {
+			$btn.prop('disabled', false);
+			showToast(fbsseopAdmin.strings.genericError, true);
+		});
+	});
+
+	$(document).on('click', '.fbsseop-pro-disarm-user-btn', function () {
+		var $btn = $(this);
+		$btn.prop('disabled', true);
+
+		$.post(fbsseopAdmin.ajaxUrl, {
+			action: 'fbsseop_pro_disarm_user',
+			nonce: fbsseopAdmin.nonce,
+			user_id: $btn.data('userid')
+		}).done(function (res) {
+			if (res && res.success) {
+				$btn.closest('tr').fadeOut(200, function () { $(this).remove(); });
+				showToast(res.data.message, false);
+			} else {
+				$btn.prop('disabled', false);
+				showToast((res && res.data && res.data.message) || fbsseopAdmin.strings.genericError, true);
+			}
+		});
+	});
 })(jQuery);
