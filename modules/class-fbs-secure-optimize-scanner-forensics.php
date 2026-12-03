@@ -60,34 +60,42 @@ class FBS_Secure_Optimize_Scanner_Forensics {
 		$rules = array(
 			'Rogue User Creation / Role Escalation'      => array(
 				'severity' => 'CRITICAL',
+				'target'   => 'php_tokens_only',
 				'regex'    => '/\b(?:wp_create_user|wp_insert_user|wp_update_user|set_role|add_role|add_cap)\s*\(/i',
 			),
 			'Hidden Admin / User Table Cloaking Hook'    => array(
 				'severity' => 'CRITICAL',
+				'target'   => 'raw_no_comments',
 				'regex'    => '/\b(?:pre_user_query|views_users|users_list_table_query_args|load-user-edit\.php|load-users\.php)\b/i',
 			),
 			'Self-Hiding Admin UI Rootkit'               => array(
 				'severity' => 'CRITICAL',
+				'target'   => 'raw_no_comments',
 				'regex'    => '/(?:admin_footer|admin_head)[\s\S]{0,600}(?:snippets_unhide|#snippet-|\.wp-list-table|tr\[data-id|display\s*:\s*none)/i',
 			),
 			'Off-Screen / Hidden SEO Spam Link'          => array(
 				'severity' => 'CRITICAL',
+				'target'   => 'raw_no_comments',
 				'regex'    => '/(?:(?:left|top|right|text-indent)\s*:\s*-\d{3,}px|font-size\s*:\s*0(?:px)?\b|opacity\s*:\s*0(?:\.0+)?\s*(?:;|!|"|\'))[\s\S]{0,800}<a\s+[^>]*href\s*=\s*[\'"]https?:\/\//i',
 			),
 			'Hidden Gambling / Pharma SEO Spam'          => array(
 				'severity' => 'CRITICAL',
+				'target'   => 'raw_no_comments',
 				'regex'    => '/(?:display\s*:\s*none|visibility\s*:\s*hidden|-\d{3,}px)[\s\S]{0,800}\b(?:pokies|casino|sportsbook|betting|jackpot|roulette|viagra|cialis|levitra|payday\s+loan)\b/i',
 			),
 			'Obfuscated Eval / Payload Execution'        => array(
 				'severity' => 'CRITICAL',
+				'target'   => 'php_tokens_only',
 				'regex'    => '/\b(?:' . $eval_kw . '|' . $b64_kw . '|gzinflate|gzuncompress|str_rot13|shell_exec|system|passthru|popen|proc_open|assert|create_function)\s*\(/i',
 			),
 			'JavaScript String.fromCharCode Obfuscation' => array(
 				'severity' => 'HIGH',
+				'target'   => 'raw_no_comments',
 				'regex'    => '/String\.fromCharCode\s*\(\s*(?:\d+\s*,\s*){4,}/i',
 			),
 			'Arbitrary File Write / Remote Code Fetch'   => array(
 				'severity' => 'HIGH',
+				'target'   => 'php_no_comments',
 				'regex'    => '/\bmove_uploaded_file\s*\(|\bfile_put_contents\s*\([^;]{0,250}(?:\.php|\.phtml|\.phar|\.htaccess|\$_(?:GET|POST|REQUEST|COOKIE|FILES)|php:\/\/input|' . $b64_kw . ')|(?:wp_remote_get|curl_exec|file_get_contents)\s*\([^)]*https?:\/\/[^)]*\.(?:txt|php|bin|dat)/i',
 			),
 		);
@@ -96,19 +104,109 @@ class FBS_Secure_Optimize_Scanner_Forensics {
 		 * Filters database code & snippet malware signatures.
 		 *
 		 * @since 3.0.0
-		 * @param array<string, array{severity: string, regex: string}> $rules Signature map.
+		 * @param array<string, array{severity: string, regex: string, target?: string}> $rules Signature map.
 		 */
 		return apply_filters( 'fbsseop_db_code_signatures', $rules );
+	}
+
+	/**
+	 * Tokenize code to separate executable PHP tokens from PHP comments, inline HTML, and static string literals.
+	 *
+	 * Prevents English prose inside comments or UI strings (e.g. "// Notification System (1-Click)")
+	 * from false-matching PHP execution signatures like `system(`.
+	 *
+	 * @since 3.0.3
+	 * @param string $code           Raw PHP/HTML snippet or file content.
+	 * @param bool   $is_tagless_php True when source (e.g. wp_snippets) stores PHP without an opening <?php tag.
+	 * @return array{raw_no_comments: string, php_no_comments: string, php_tokens_only: string}
+	 */
+	public static function prepare_php_eval_targets( $code, $is_tagless_php = false ) {
+		$has_php_tag = ( false !== strpos( $code, '<?' ) );
+
+		if ( ! $has_php_tag && ! $is_tagless_php ) {
+			return array(
+				'raw_no_comments' => $code,
+				'php_no_comments' => '',
+				'php_tokens_only' => '',
+			);
+		}
+
+		if ( ! function_exists( 'token_get_all' ) ) {
+			$stripped = (string) preg_replace( '/\/\*[\s\S]*?\*\/|\/\/[^\r\n]*|#[^\r\n]*/', '', $code );
+			return array(
+				'raw_no_comments' => $stripped,
+				'php_no_comments' => $stripped,
+				'php_tokens_only' => $stripped,
+			);
+		}
+
+		$tokenize_input  = $has_php_tag ? $code : "<?php\n" . $code;
+		$tokens          = @token_get_all( $tokenize_input ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Suppresses lexer warnings on partial snippets.
+		$raw_no_comments = '';
+		$php_no_comments = '';
+		$php_tokens_only = '';
+		$skip_first_tag  = ! $has_php_tag;
+
+		foreach ( $tokens as $tok ) {
+			if ( is_array( $tok ) ) {
+				$id   = $tok[0];
+				$text = $tok[1];
+
+				if ( $skip_first_tag && T_OPEN_TAG === $id ) {
+					$skip_first_tag = false;
+					continue;
+				}
+
+				if ( T_COMMENT === $id || T_DOC_COMMENT === $id ) {
+					$nl               = str_repeat( "\n", substr_count( $text, "\n" ) );
+					$raw_no_comments .= ' ' . $nl;
+					$php_no_comments .= ' ' . $nl;
+					$php_tokens_only .= ' ' . $nl;
+					continue;
+				}
+
+				if ( T_INLINE_HTML === $id ) {
+					$nl               = str_repeat( "\n", substr_count( $text, "\n" ) );
+					$raw_no_comments .= $text;
+					$php_no_comments .= ' ' . $nl;
+					$php_tokens_only .= ' ' . $nl;
+					continue;
+				}
+
+				if ( T_CONSTANT_ENCAPSED_STRING === $id ) {
+					$nl               = str_repeat( "\n", substr_count( $text, "\n" ) );
+					$raw_no_comments .= $text;
+					$php_no_comments .= $text;
+					$php_tokens_only .= "'__STR__'" . $nl;
+					continue;
+				}
+
+				$raw_no_comments .= $text;
+				$php_no_comments .= $text;
+				$php_tokens_only .= $text;
+			} else {
+				$raw_no_comments .= $tok;
+				$php_no_comments .= $tok;
+				$php_tokens_only .= $tok;
+			}
+		}
+
+		return array(
+			'raw_no_comments' => $raw_no_comments,
+			'php_no_comments' => $php_no_comments,
+			'php_tokens_only' => $php_tokens_only,
+		);
 	}
 
 	/**
 	 * Match a code/HTML string against all database code signatures.
 	 *
 	 * @since 3.0.0
-	 * @param string $code Raw snippet, option, or post content.
+	 * @param string $code           Raw snippet, option, or template content.
+	 * @param bool   $is_tagless_php True when source stores raw PHP without <?php tags (e.g. wp_snippets).
 	 * @return array{matched: array<int, string>, severity: string}
 	 */
-	public static function evaluate_code_payload( $code ) {
+	public static function evaluate_code_payload( $code, $is_tagless_php = false ) {
 		if ( ! is_string( $code ) || '' === trim( $code ) ) {
 			return array(
 				'matched'  => array(),
@@ -116,12 +214,18 @@ class FBS_Secure_Optimize_Scanner_Forensics {
 			);
 		}
 
+		$targets  = self::prepare_php_eval_targets( $code, $is_tagless_php );
 		$rules    = self::get_database_code_signatures();
 		$matched  = array();
 		$severity = 'HIGH';
 
 		foreach ( $rules as $label => $meta ) {
-			if ( preg_match( $meta['regex'], $code ) ) {
+			$target_key = isset( $meta['target'] ) && isset( $targets[ $meta['target'] ] ) ? $meta['target'] : 'raw_no_comments';
+			$haystack   = $targets[ $target_key ];
+			if ( '' === $haystack ) {
+				continue;
+			}
+			if ( preg_match( $meta['regex'], $haystack ) ) {
 				$matched[] = $label;
 				if ( 'CRITICAL' === $meta['severity'] ) {
 					$severity = 'CRITICAL';
@@ -271,7 +375,7 @@ class FBS_Secure_Optimize_Scanner_Forensics {
 				$is_active = ! empty( $row->active );
 				$scope     = isset( $row->scope ) ? (string) $row->scope : 'global';
 				$modified  = isset( $row->modified ) ? (string) $row->modified : '';
-				$eval_res  = self::evaluate_code_payload( $code );
+				$eval_res  = self::evaluate_code_payload( $code, true );
 				$flagged   = ! empty( $eval_res['matched'] );
 
 				if ( $is_active ) {
@@ -431,7 +535,8 @@ class FBS_Secure_Optimize_Scanner_Forensics {
 
 				$is_active   = ( 'publish' === $pstatus );
 				$is_snip_cpt = in_array( $ptype, array( 'elementor_snippet', 'wpcode', 'wbcr-snippets' ), true );
-				$eval_res    = self::evaluate_code_payload( $combined_src );
+				$tagless_cpt = in_array( $ptype, array( 'wpcode', 'wbcr-snippets' ), true ) && 0 !== strpos( ltrim( $combined_src ), '<' );
+				$eval_res    = self::evaluate_code_payload( $combined_src, $tagless_cpt );
 				$flagged     = ! empty( $eval_res['matched'] );
 
 				if ( $is_active && $is_snip_cpt ) {

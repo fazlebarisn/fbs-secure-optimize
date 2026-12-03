@@ -562,6 +562,10 @@ class FBS_Secure_Optimize_Admin {
 						<span class="dashicons dashicons-search"></span>
 						<?php esc_html_e( 'Run 6-Layer Scan', 'fbs-secure-optimize' ); ?>
 					</a>
+					<a href="<?php echo esc_url( FBS_Secure_Optimize_Controller::utm_url( 'docs/fbs-secure-optimize/', 'plugin-docs', 'hero-header' ) ); ?>" target="_blank" rel="noopener noreferrer" class="fbsseop-btn fbsseop-btn--glass">
+						<span class="dashicons dashicons-book-alt"></span>
+						<?php esc_html_e( 'Docs', 'fbs-secure-optimize' ); ?>
+					</a>
 					<?php if ( ! $is_pro ) : ?>
 						<a href="<?php echo esc_url( admin_url( 'admin.php?page=fbs-secure-optimize&tab=firewall' ) ); ?>" class="fbsseop-btn fbsseop-btn--emerald">
 							<span class="dashicons dashicons-superhero-alt"></span>

@@ -4,7 +4,7 @@ Tags: performance, security, malware-scanner, security-headers, database-cleanup
 Requires at least: 5.8
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 3.0.2
+Stable tag: 3.0.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -13,6 +13,10 @@ Modular speed optimization, database & autoload cleaner, HTTP security headers, 
 == Description ==
 
 **FBS Secure Optimize** (engineered by [FBS Fusion](https://fbsfusion.com/)) is a modern, lightweight performance and security suite built around **6 Independent Zero-Overhead Modules**.
+
+[youtube https://www.youtube.com/watch?v=AKjOti1o1lQ]
+
+**[📖 Official Documentation](https://fbsfusion.com/docs/fbs-secure-optimize/) | [🚀 Pro Features & Pricing](https://fbsfusion.com/plugins/fbs-secure-optimize/) | [🛠️ Engineering Support](https://fbsfusion.com/hire-us/)**
 
 Most sites don't need bloated, all-or-nothing plugins that slow down `wp-admin` or clash with existing caching layers. With **FBS Secure Optimize**, every engine has its own **1-Click Master Toggle** in the Module Control Center:
 
@@ -151,6 +155,10 @@ Uninstalling the plugin through the **Plugins** screen cleanly removes its saved
 
 == Changelog ==
 
+= 3.0.3 =
+* New: Added direct **Docs** quick-access links inside the plugin Hero Header and WordPress **Plugins** screen pointing to the new 8-part official documentation hub (`fbsfusion.com/docs/fbs-secure-optimize/`).
+* Docs: Added the official Full HD walkthrough video covering all 6 Free Core Web Vitals, Database, Hardening & 6-Layer Scanner modules alongside Pro Active Defense.
+
 = 3.0.2 =
 * Improved: Added instant AJAX saving (`wp_ajax_fbsseop_save_settings`) with inline button confirmation and automatic `admin-post.php` fallback on the **Speed & Database** and **Headers & Hardening** tabs so settings always save reliably even when host firewalls or third-party plugins intercept `admin-post.php` redirects.
 * Fix: Switched the optional LCP Hero Image URL Override input from browser-blocking `type="url"` to `type="text"` (validated server-side via `esc_url_raw()`) and suppressed false-positive `delete_user` hook reflection advisories on legitimate commercial management plugins (WPMU DEV Dashboard).
@@ -214,6 +222,9 @@ Uninstalling the plugin through the **Plugins** screen cleanly removes its saved
 * Initial release on WordPress.org.
 
 == Upgrade Notice ==
+
+= 3.0.3 =
+Adds official 8-part documentation shortcuts inside the plugin dashboard & Plugins screen plus the complete Full HD walkthrough video covering all 6 Free optimization/forensic modules and Pro active defense.
 
 = 3.0.2 =
 Adds instant AJAX settings saving with inline button confirmation (plus admin-post.php fallback) on Speed & Database and Headers & Hardening tabs so settings save reliably across all hosting configurations.

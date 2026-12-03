@@ -301,12 +301,17 @@ class FBS_Secure_Optimize_Controller {
 	 * @return array<int, string>
 	 */
 	public function add_plugin_action_links( $links ) {
+		$docs_link = sprintf(
+			'<a href="%s" target="_blank" rel="noopener noreferrer">%s</a>',
+			esc_url( self::utm_url( 'docs/fbs-secure-optimize/', 'plugin-docs', 'plugins-list' ) ),
+			esc_html__( 'Docs', 'fbs-secure-optimize' )
+		);
 		$settings_link = sprintf(
 			'<a href="%s">%s</a>',
 			esc_url( admin_url( 'admin.php?page=fbs-secure-optimize' ) ),
 			esc_html__( 'Settings', 'fbs-secure-optimize' )
 		);
-		array_unshift( $links, $settings_link );
+		array_unshift( $links, $settings_link, $docs_link );
 
 		if ( ! self::is_pro_active() ) {
 			$is_bfcm = self::is_bfcm_promo_active();
