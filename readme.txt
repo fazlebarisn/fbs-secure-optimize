@@ -1,6 +1,6 @@
 === FBS Secure Optimize – Speed Optimization, Security Headers & Malware Scanner ===
 Contributors: fazlebari
-Tags: performance, security, malware-scanner, security-headers, database-cleanup
+Tags: core-web-vitals, malware-scanner, security-headers, database-cleanup, login-security
 Requires at least: 5.8
 Tested up to: 7.1
 Requires PHP: 7.4
@@ -8,7 +8,7 @@ Stable tag: 3.0.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Modular speed optimization, database & autoload cleaner, HTTP security headers, login brute-force shield, and 6-layer malware scanner.
+Core Web Vitals (LCP/CLS) speed optimizer, database & autoload cleaner, HTTP security headers, login shield & 6-layer DB/malware scanner.
 
 == Description ==
 
@@ -16,7 +16,12 @@ Modular speed optimization, database & autoload cleaner, HTTP security headers, 
 
 [youtube https://www.youtube.com/watch?v=AKjOti1o1lQ]
 
-**[📖 Official Documentation](https://fbsfusion.com/docs/fbs-secure-optimize/) | [🚀 Pro Features & Pricing](https://fbsfusion.com/plugins/fbs-secure-optimize/) | [🛠️ Engineering Support](https://fbsfusion.com/hire-us/)**
+**[📖 Official Documentation](https://fbsfusion.com/docs/fbs-secure-optimize/) | [🚀 Pro Features & Pricing](https://fbsfusion.com/plugins/fbs-secure-optimize/) | [⚡ Done-For-You Speed/Malware Rescue](https://fbsfusion.com/plugins/fbs-secure-optimize/#done-for-you-rescue)**
+
+**Built for:**
+* **WooCommerce Stores:** Fix Mobile LCP/CLS/FOIT without breaking checkout, cart fragments, or caching plugins.
+* **WordPress Agencies:** Audit client sites in 1 click—catch hidden `wp_snippets` DB rootkits, rogue admins, and autoload bloat fast.
+* **Shared & LiteSpeed/20i Hosts:** Zero-overhead modular architecture with safe cache purges that never trigger PHP worker `429` locks.
 
 Most sites don't need bloated, all-or-nothing plugins that slow down `wp-admin` or clash with existing caching layers. With **FBS Secure Optimize**, every engine has its own **1-Click Master Toggle** in the Module Control Center:
 
@@ -84,12 +89,12 @@ Built from real-world forensic incident response to uncover stealth database roo
 
 = Unlock Active Defense with FBS Secure Optimize Pro =
 
-Need real-time attack blocking and 1-click filesystem shell eradication? [FBS Secure Optimize Pro](https://fbsfusion.com/plugins/) extends the free plugin with 5 additional independent modules:
+Need real-time attack blocking and 1-click official file repair? [FBS Secure Optimize Pro](https://fbsfusion.com/plugins/fbs-secure-optimize/) extends the free plugin with 5 additional independent modules:
 * **Early-Boot Web Application Firewall (WAF):** Blocks SQL Injection (SQLi), Cross-Site Scripting (XSS), Directory Traversal, Null-Byte exploits, and bad-bot user-agents at priority `0` (includes safe **Learning Mode**).
 * **429 Anti-Bot Flood Rate Limiter:** Sliding-window per-IP request throttling (`HTTP 429 Too Many Requests`) to prevent scraper floods from triggering `502 Bad Gateway` crashes.
 * **Real-Time Admin Capability Guard:** Locks an **Approved Administrator Whitelist** and automatically disarms unauthorized privilege escalation while destroying rogue sessions.
-* **1-Click Filesystem Malware Eradication & Auto-Quarantine:** Delete flagged backdoor PHP files directly from the Scanner + automated daily scan email alerts.
-* **Custom CSP Header Builder & Scheduled Daily Scans:** Test `Content-Security-Policy` directives in `Report-Only` mode before enforcing `Grade A+` headers, plus automated daily scan email alerts.
+* **1-Click Official WordPress.org File Repair, Shell Deletion & Auto-Quarantine:** Automatically restores tampered Core, Plugin, and Theme files from official verified WordPress.org hashes (saving `.quarantine.txt` backups in `.htaccess`-protected storage) and deletes untracked PHP webshells directly from the Scanner.
+* **Custom CSP Header Builder & Scheduled Daily Scans:** Test `Content-Security-Policy` directives in `Report-Only` mode before enforcing `Grade A+` headers, plus automated daily background scan email alerts.
 
 = External Services =
 
@@ -134,11 +139,11 @@ Sophisticated malware often creates a backdoor administrator account and hooks `
 
 = Does the free Malware Scanner delete files automatically? =
 
-Never automatically. In the Free edition, the 6-Layer Scanner performs a 100% safe, read-only forensic audit and lets you inspect suspicious code inside the **Safe File Snippet Preview** modal so core or custom files are never accidentally deleted. One-click deletion and auto-disarming are optional tools available in Pro.
+Never automatically. In the Free edition, the 6-Layer Scanner never touches files on disk—it lets you inspect suspicious code inside the **Safe File Snippet Preview** modal and includes optional manual **1-Click Direct-DB Remediation** (deactivate/delete malicious DB snippets, unschedule malicious WP-Cron hooks, force-delete rogue admins, and revoke Application Passwords). **1-Click Official WordPress.org File Repair, Filesystem Deletion & Auto-Quarantine** are available in Pro.
 
 = How does the 1-Click "Purge Cache" button work? =
 
-Whenever you edit theme CSS, upload new images, or change optimization toggles, click **Purge Cache** in the WordPress Top Admin Bar (frontend or backend) or inside the FBS Secure Optimize header. It immediately invalidates cached inline CSS and image CLS dimension maps, flushes WordPress Object Cache (Redis/Memcached) and PHP OPcache, and triggers cache-clear hooks for LiteSpeed Cache, WP Rocket, Autoptimize, W3 Total Cache, WP Super Cache, WP Fastest Cache, SiteGround, Breeze, and WP Engine. Caches also auto-purge when you switch themes, save Customizer changes, or update plugins/themes.
+Whenever you edit theme CSS, upload new images, or change optimization toggles, click **Purge Cache** in the WordPress Top Admin Bar (frontend or backend) or inside the FBS Secure Optimize header. It immediately invalidates cached inline CSS, image CLS dimension maps, and optional guest disk HTML cache, flushes WordPress Object Cache (Redis/Memcached), and triggers compatible cache-clear hooks for LiteSpeed Cache, WP Rocket, Autoptimize, W3 Total Cache, WP Super Cache, WP Fastest Cache, SiteGround, Breeze, and WP Engine—without triggering shared-host PHP OPcache worker locks. Caches also auto-purge when you switch themes, save Customizer changes, or update plugins/themes.
 
 = What happens if I uninstall FBS Secure Optimize? =
 
