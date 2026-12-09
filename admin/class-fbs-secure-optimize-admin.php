@@ -566,6 +566,10 @@ class FBS_Secure_Optimize_Admin {
 						<span class="dashicons dashicons-book-alt"></span>
 						<?php esc_html_e( 'Docs', 'fbs-secure-optimize' ); ?>
 					</a>
+					<a href="<?php echo esc_url( 'https://demo.fbsfusion.com/secure-optimize-demo/' ); ?>" target="_blank" rel="noopener noreferrer" class="fbsseop-btn fbsseop-btn--glass">
+						<span class="dashicons dashicons-desktop"></span>
+						<?php esc_html_e( 'Live Demo', 'fbs-secure-optimize' ); ?>
+					</a>
 					<?php if ( ! $is_pro ) : ?>
 						<a href="<?php echo esc_url( admin_url( 'admin.php?page=fbs-secure-optimize&tab=firewall' ) ); ?>" class="fbsseop-btn fbsseop-btn--emerald">
 							<span class="dashicons dashicons-superhero-alt"></span>
@@ -816,20 +820,6 @@ class FBS_Secure_Optimize_Admin {
 				</button>
 			</div>
 		</form>
-
-		<?php if ( ! FBS_Secure_Optimize_Controller::is_pro_active() && FBS_Secure_Optimize_Controller::is_bfcm_promo_active() ) : ?>
-			<div class="fbsseop-bfcm-banner">
-				<div class="fbsseop-bfcm-banner__content">
-					<span class="fbsseop-bfcm-pill"><?php esc_html_e( 'BLACK FRIDAY & CYBER MONDAY • 40% OFF', 'fbs-secure-optimize' ); ?></span>
-					<h3><?php esc_html_e( 'Unlock Priority-0 WAF, 429 Bot Limiter & 1-Click Malware Clean — Just $35.40/yr or $71.40 Lifetime!', 'fbs-secure-optimize' ); ?></h3>
-					<p><?php esc_html_e( 'Save 40% on all 1-Site, 5-Site & 100-Site Annual and One-Time Lifetime licenses (regularly $59/yr or $119 Lifetime). Discount auto-applies at checkout.', 'fbs-secure-optimize' ); ?></p>
-				</div>
-				<a href="<?php echo esc_url( FBS_Secure_Optimize_Controller::utm_url( 'black-friday/', 'bfcm', 'overview-banner', 'fbs-secure-optimize-pro' ) ); ?>" target="_blank" rel="noopener noreferrer" class="fbsseop-btn fbsseop-btn--emerald fbsseop-btn--lg">
-					<span class="dashicons dashicons-tag"></span>
-					<span><?php esc_html_e( 'Claim 40% OFF Black Friday Deal ↗', 'fbs-secure-optimize' ); ?></span>
-				</a>
-			</div>
-		<?php endif; ?>
 		<?php
 	}
 
@@ -1369,27 +1359,14 @@ class FBS_Secure_Optimize_Admin {
 			</div>
 
 			<?php if ( ! $is_pro ) : ?>
-				<?php $scanner_bfcm = FBS_Secure_Optimize_Controller::is_bfcm_promo_active(); ?>
 				<div class="fbsseop-pro-callout">
 					<div>
-						<strong>
-							<?php
-							echo $scanner_bfcm
-								? esc_html__( 'Black Friday 40% OFF: Add Priority-0 WAF, 429 Bot Limiter, Admin Whitelist Guard & 1-Click File Deletion ($35.40/yr or $71.40 Lifetime)', 'fbs-secure-optimize' )
-								: esc_html__( 'Direct-DB Snippet, Rogue-User & App-Password Remediation Included Free — Want Priority-0 WAF & Real-Time Admin Guard?', 'fbs-secure-optimize' );
-							?>
-						</strong>
+						<strong><?php esc_html_e( 'Direct-DB Snippet, Rogue-User & App-Password Remediation Included Free — Want Priority-0 WAF & Real-Time Admin Guard?', 'fbs-secure-optimize' ); ?></strong>
 						<span><?php esc_html_e( 'Upgrade to FBS Secure Optimize Pro for real-time attack blocking, 1-click filesystem shell deletion, and daily scheduled scan alerts.', 'fbs-secure-optimize' ); ?></span>
 					</div>
-					<?php if ( $scanner_bfcm ) : ?>
-						<a href="<?php echo esc_url( FBS_Secure_Optimize_Controller::utm_url( 'black-friday/', 'bfcm', 'scanner-callout', 'fbs-secure-optimize-pro' ) ); ?>" target="_blank" rel="noopener noreferrer" class="fbsseop-btn fbsseop-btn--emerald">
-							<?php esc_html_e( 'Claim 40% OFF Black Friday Deal ↗', 'fbs-secure-optimize' ); ?>
-						</a>
-					<?php else : ?>
-						<a href="<?php echo esc_url( admin_url( 'admin.php?page=fbs-secure-optimize&tab=firewall' ) ); ?>" class="fbsseop-btn fbsseop-btn--emerald">
-							<?php esc_html_e( 'Explore Pro Features →', 'fbs-secure-optimize' ); ?>
-						</a>
-					<?php endif; ?>
+					<a href="<?php echo esc_url( admin_url( 'admin.php?page=fbs-secure-optimize&tab=firewall' ) ); ?>" class="fbsseop-btn fbsseop-btn--emerald">
+						<?php esc_html_e( 'Explore Pro Features →', 'fbs-secure-optimize' ); ?>
+					</a>
 				</div>
 			<?php endif; ?>
 
@@ -1427,10 +1404,8 @@ class FBS_Secure_Optimize_Admin {
 			return;
 		}
 
-		$is_bfcm   = FBS_Secure_Optimize_Controller::is_bfcm_promo_active();
-		$pro_cta   = $is_bfcm
-			? FBS_Secure_Optimize_Controller::utm_url( 'black-friday/', 'bfcm', 'pro-firewall-tab', 'fbs-secure-optimize-pro' )
-			: FBS_Secure_Optimize_Controller::utm_url( 'plugins/fbs-secure-optimize/', 'pro-upgrade', 'pro-firewall-tab' );
+		$pro_cta   = FBS_Secure_Optimize_Controller::utm_url( 'plugins/fbs-secure-optimize/', 'pro-upgrade', 'pro-firewall-tab' );
+		$demo_cta  = 'https://demo.fbsfusion.com/secure-optimize-demo/';
 		$audit_cta = FBS_Secure_Optimize_Controller::utm_url( 'hire-us/', 'studio-audit', 'pro-firewall-tab' );
 
 		$pro_cards = array(
@@ -1473,20 +1448,6 @@ class FBS_Secure_Optimize_Admin {
 		);
 		?>
 		<div class="fbsseop-pro-showcase">
-			<?php if ( $is_bfcm ) : ?>
-				<div class="fbsseop-bfcm-banner" style="margin-top:0;margin-bottom:28px;">
-					<div class="fbsseop-bfcm-banner__content">
-						<span class="fbsseop-bfcm-pill"><?php esc_html_e( 'BLACK FRIDAY & CYBER MONDAY • 40% OFF', 'fbs-secure-optimize' ); ?></span>
-						<h3><?php esc_html_e( 'Save 40% on FBS Secure Optimize Pro — Just $35.40/yr or $71.40 One-Time Lifetime!', 'fbs-secure-optimize' ); ?></h3>
-						<p><?php esc_html_e( 'Compare 1-Site, 5-Site & 100-Site Annual and Lifetime licenses (regularly $59/yr or $119 Lifetime). 40% discount auto-applies at checkout • 30-day money-back guarantee.', 'fbs-secure-optimize' ); ?></p>
-					</div>
-					<a href="<?php echo esc_url( $pro_cta ); ?>" target="_blank" rel="noopener noreferrer" class="fbsseop-btn fbsseop-btn--emerald fbsseop-btn--lg">
-						<span class="dashicons dashicons-tag"></span>
-						<span><?php esc_html_e( 'Claim 40% OFF Black Friday Deal ↗', 'fbs-secure-optimize' ); ?></span>
-					</a>
-				</div>
-			<?php endif; ?>
-
 			<div class="fbsseop-pro-showcase__head">
 				<span class="fbsseop-badge fbsseop-badge--pro"><?php esc_html_e( 'FBS SECURE OPTIMIZE PRO', 'fbs-secure-optimize' ); ?></span>
 				<h2><?php esc_html_e( 'Upgrade to Active Firewall, Bot Rate Limiting & Real-Time Admin Privilege Guard', 'fbs-secure-optimize' ); ?></h2>
@@ -1511,13 +1472,11 @@ class FBS_Secure_Optimize_Admin {
 			<div class="fbsseop-pro-showcase__cta">
 				<a href="<?php echo esc_url( $pro_cta ); ?>" target="_blank" rel="noopener noreferrer" class="fbsseop-btn fbsseop-btn--emerald fbsseop-btn--lg">
 					<span class="dashicons dashicons-superhero-alt"></span>
-					<span>
-						<?php
-						echo $is_bfcm
-							? esc_html__( 'Get 40% OFF Black Friday Pro ($35.40/yr • $71.40 LTD) ↗', 'fbs-secure-optimize' )
-							: esc_html__( 'Get FBS Secure Optimize Pro ($59/yr or $119 Lifetime) ↗', 'fbs-secure-optimize' );
-						?>
-					</span>
+					<span><?php esc_html_e( 'Get FBS Secure Optimize Pro ($59/yr or $119 Lifetime) ↗', 'fbs-secure-optimize' ); ?></span>
+				</a>
+				<a href="<?php echo esc_url( $demo_cta ); ?>" target="_blank" rel="noopener noreferrer" class="fbsseop-btn fbsseop-btn--lg">
+					<span class="dashicons dashicons-desktop"></span>
+					<span><?php esc_html_e( 'Try Interactive Live Demo ↗', 'fbs-secure-optimize' ); ?></span>
 				</a>
 				<a href="<?php echo esc_url( $audit_cta ); ?>" target="_blank" rel="noopener noreferrer" class="fbsseop-btn fbsseop-btn--primary fbsseop-btn--lg">
 					<span class="dashicons dashicons-businessman"></span>
