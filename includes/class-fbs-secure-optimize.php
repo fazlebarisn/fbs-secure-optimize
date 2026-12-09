@@ -100,6 +100,7 @@ class FBS_Secure_Optimize_Controller {
 		add_action( 'init', array( $this, 'init_admin' ) );
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_admin_scripts' ) );
 		add_filter( 'plugin_action_links_' . FBS_SECURE_OPTIMIZE_PLUGIN_BASENAME, array( $this, 'add_plugin_action_links' ) );
+		add_filter( 'plugin_row_meta', array( $this, 'add_plugin_row_meta' ), 10, 2 );
 
 		// Universal Top Admin Bar 1-Click Cache Purge & Auto-Invalidation Hooks (only when Asset Optimizer is active).
 		add_action( 'admin_bar_menu', array( $this, 'register_admin_bar_menu' ), 99 );
@@ -294,13 +295,18 @@ class FBS_Secure_Optimize_Controller {
 	}
 
 	/**
-	 * Add quick Settings and Upgrade links on the Plugins list screen.
+	 * Add quick Settings, Docs, Live Demo, and Upgrade links on the Plugins list screen.
 	 *
 	 * @since 2.0.0
 	 * @param array<int, string> $links Existing action links.
 	 * @return array<int, string>
 	 */
 	public function add_plugin_action_links( $links ) {
+		$demo_link = sprintf(
+			'<a href="%s" target="_blank" rel="noopener noreferrer">%s</a>',
+			esc_url( 'https://demo.fbsfusion.com/secure-optimize-demo/' ),
+			esc_html__( 'Live Demo', 'fbs-secure-optimize' )
+		);
 		$docs_link = sprintf(
 			'<a href="%s" target="_blank" rel="noopener noreferrer">%s</a>',
 			esc_url( self::utm_url( 'docs/fbs-secure-optimize/', 'plugin-docs', 'plugins-list' ) ),
@@ -311,22 +317,44 @@ class FBS_Secure_Optimize_Controller {
 			esc_url( admin_url( 'admin.php?page=fbs-secure-optimize' ) ),
 			esc_html__( 'Settings', 'fbs-secure-optimize' )
 		);
-		array_unshift( $links, $settings_link, $docs_link );
+		array_unshift( $links, $settings_link, $docs_link, $demo_link );
 
 		if ( ! self::is_pro_active() ) {
-			$is_bfcm = self::is_bfcm_promo_active();
-			$pro_url = $is_bfcm
-				? self::utm_url( 'black-friday/', 'bfcm', 'plugins-list', 'fbs-secure-optimize-pro' )
-				: self::utm_url( 'plugins/fbs-secure-optimize/', 'pro-upgrade', 'plugins-list' );
+			$pro_url = self::utm_url( 'plugins/fbs-secure-optimize/', 'pro-upgrade', 'plugins-list' );
 
 			$links[] = sprintf(
 				'<a href="%s" target="_blank" rel="noopener noreferrer" style="color:#059669;font-weight:700;">%s</a>',
 				esc_url( $pro_url ),
-				$is_bfcm
-					? esc_html__( '40% OFF Black Friday', 'fbs-secure-optimize' )
-					: esc_html__( 'Get Pro', 'fbs-secure-optimize' )
+				esc_html__( 'Get Pro', 'fbs-secure-optimize' )
 			);
 		}
+
+		return $links;
+	}
+
+	/**
+	 * Add Live Demo Tour and Demo Hub links to the plugin row meta on the Plugins screen.
+	 *
+	 * @since 3.0.4
+	 * @param array<int, string> $links Existing row meta links.
+	 * @param string             $file  Plugin basename.
+	 * @return array<int, string>
+	 */
+	public function add_plugin_row_meta( $links, $file ) {
+		if ( FBS_SECURE_OPTIMIZE_PLUGIN_BASENAME !== $file ) {
+			return $links;
+		}
+
+		$links[] = sprintf(
+			'<a href="%s" target="_blank" rel="noopener noreferrer">%s</a>',
+			esc_url( 'https://demo.fbsfusion.com/secure-optimize-demo/' ),
+			esc_html__( 'Live Demo Tour', 'fbs-secure-optimize' )
+		);
+		$links[] = sprintf(
+			'<a href="%s" target="_blank" rel="noopener noreferrer">%s</a>',
+			esc_url( 'https://demo.fbsfusion.com/' ),
+			esc_html__( 'All Plugin Demos', 'fbs-secure-optimize' )
+		);
 
 		return $links;
 	}
@@ -335,9 +363,9 @@ class FBS_Secure_Optimize_Controller {
 	 * Build an FBS Fusion URL tagged with clean UTM attribution parameters.
 	 *
 	 * @since 2.2.1
-	 * @param string $path     Relative path on fbsfusion.com (e.g. 'black-friday/' or 'plugins/fbs-secure-optimize/').
-	 * @param string $campaign Campaign slug (e.g. 'bfcm', 'pro-upgrade', 'studio-audit').
-	 * @param string $content  Placement identifier (e.g. 'pro-firewall-tab', 'overview-banner').
+	 * @param string $path     Relative path on fbsfusion.com (e.g. 'plugins/fbs-secure-optimize/' or 'docs/fbs-secure-optimize/').
+	 * @param string $campaign Campaign slug (e.g. 'pro-upgrade', 'plugin-docs', 'studio-audit').
+	 * @param string $content  Placement identifier (e.g. 'pro-firewall-tab', 'plugins-list').
 	 * @param string $anchor   Optional hash fragment without leading '#'.
 	 * @return string
 	 */
@@ -360,17 +388,6 @@ class FBS_Secure_Optimize_Controller {
 		}
 
 		return $url;
-	}
-
-	/**
-	 * Determine whether the annual Black Friday / Cyber Monday promotional window (Nov 12 – Dec 2) is active.
-	 *
-	 * @since 2.2.1
-	 * @return bool
-	 */
-	public static function is_bfcm_promo_active() {
-		$md = (int) gmdate( 'md' );
-		return ( $md >= 1112 && $md <= 1202 );
 	}
 
 	/**
@@ -437,9 +454,7 @@ class FBS_Secure_Optimize_Controller {
 			true
 		);
 
-		$js_pro_url = self::is_bfcm_promo_active()
-			? self::utm_url( 'black-friday/', 'bfcm', 'scanner-results', 'fbs-secure-optimize-pro' )
-			: self::utm_url( 'plugins/fbs-secure-optimize/', 'pro-upgrade', 'scanner-results' );
+		$js_pro_url = self::utm_url( 'plugins/fbs-secure-optimize/', 'pro-upgrade', 'scanner-results' );
 
 		wp_localize_script(
 			'fbsseop-admin',

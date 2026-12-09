@@ -2,9 +2,9 @@
 Contributors: fazlebari
 Tags: core-web-vitals, malware-scanner, security-headers, database-cleanup, login-security
 Requires at least: 5.8
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 3.0.3
+Stable tag: 3.0.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -16,7 +16,7 @@ Core Web Vitals (LCP/CLS) speed optimizer, database & autoload cleaner, HTTP sec
 
 [youtube https://www.youtube.com/watch?v=AKjOti1o1lQ]
 
-**[📖 Official Documentation](https://fbsfusion.com/docs/fbs-secure-optimize/) | [🚀 Pro Features & Pricing](https://fbsfusion.com/plugins/fbs-secure-optimize/) | [⚡ Done-For-You Speed/Malware Rescue](https://fbsfusion.com/plugins/fbs-secure-optimize/#done-for-you-rescue)**
+**[🎮 Interactive Live Demo](https://demo.fbsfusion.com/secure-optimize-demo/) | [📖 Official Documentation](https://fbsfusion.com/docs/fbs-secure-optimize/) | [🚀 Pro Features & Pricing](https://fbsfusion.com/plugins/fbs-secure-optimize/) | [⚡ Done-For-You Speed/Malware Rescue](https://fbsfusion.com/plugins/fbs-secure-optimize/#done-for-you-rescue)**
 
 **Built for:**
 * **WooCommerce Stores:** Fix Mobile LCP/CLS/FOIT without breaking checkout, cart fragments, or caching plugins.
@@ -89,7 +89,7 @@ Built from real-world forensic incident response to uncover stealth database roo
 
 = Unlock Active Defense with FBS Secure Optimize Pro =
 
-Need real-time attack blocking and 1-click official file repair? [FBS Secure Optimize Pro](https://fbsfusion.com/plugins/fbs-secure-optimize/) extends the free plugin with 5 additional independent modules:
+Need real-time attack blocking and 1-click official file repair? Try the [Interactive Live Demo](https://demo.fbsfusion.com/secure-optimize-demo/) (or browse all plugins in the [FBS Fusion Demo Hub](https://demo.fbsfusion.com/)). [FBS Secure Optimize Pro](https://fbsfusion.com/plugins/fbs-secure-optimize/) extends the free plugin with 5 additional independent modules:
 * **Early-Boot Web Application Firewall (WAF):** Blocks SQL Injection (SQLi), Cross-Site Scripting (XSS), Directory Traversal, Null-Byte exploits, and bad-bot user-agents at priority `0` (includes safe **Learning Mode**).
 * **429 Anti-Bot Flood Rate Limiter:** Sliding-window per-IP request throttling (`HTTP 429 Too Many Requests`) to prevent scraper floods from triggering `502 Bad Gateway` crashes.
 * **Real-Time Admin Capability Guard:** Locks an **Approved Administrator Whitelist** and automatically disarms unauthorized privilege escalation while destroying rogue sessions.
@@ -160,6 +160,11 @@ Uninstalling the plugin through the **Plugins** screen cleanly removes its saved
 
 == Changelog ==
 
+= 3.0.4 =
+* Improved: Upgraded the 6-Layer Malware & Database Snippet Scanner with PHP `token_get_all()` lexical analysis (eliminating false positives from English comments and string labels), benign `uploads/` `index.php` directory-guard verification, Flagged Signature Pinpoint line excerpts in the File Preview modal, and a collapsible Active Database Snippets Inventory drawer.
+* New: Added Interactive Live Demo links (`demo.fbsfusion.com/secure-optimize-demo/`) across the plugin dashboard, Plugins screen, and readme.
+* Tweak: Verified full compatibility with WordPress 7.2 and removed seasonal promotional banners for a cleaner dashboard experience.
+
 = 3.0.3 =
 * New: Added direct **Docs** quick-access links inside the plugin Hero Header and WordPress **Plugins** screen pointing to the new 8-part official documentation hub (`fbsfusion.com/docs/fbs-secure-optimize/`).
 * Docs: Added the official Full HD walkthrough video covering all 6 Free Core Web Vitals, Database, Hardening & 6-Layer Scanner modules alongside Pro Active Defense.
@@ -227,6 +232,9 @@ Uninstalling the plugin through the **Plugins** screen cleanly removes its saved
 * Initial release on WordPress.org.
 
 == Upgrade Notice ==
+
+= 3.0.4 =
+Upgrades the 6-Layer Malware Scanner with PHP tokenizer false-positive reduction, benign uploads/ index.php verification, Flagged Signature Pinpoint previews, and a collapsible DB Snippets drawer, plus WordPress 7.2 compatibility and Interactive Live Demo links.
 
 = 3.0.3 =
 Adds official 8-part documentation shortcuts inside the plugin dashboard & Plugins screen plus the complete Full HD walkthrough video covering all 6 Free optimization/forensic modules and Pro active defense.
