@@ -314,6 +314,87 @@ class FBS_Secure_Optimize_Scanner_Forensics {
 	}
 
 	/**
+	 * Inspect a published post/page title and body for visible gambling/casino SEO spam
+	 * (commonly injected via compromised REST API Application Passwords) and unexpected
+	 * foreign-script titles on single-language Latin-locale sites.
+	 *
+	 * @since 3.0.4
+	 * @param string $title       Post title.
+	 * @param string $content     Post HTML content.
+	 * @param string $site_host   Lowercase current site hostname.
+	 * @param bool   $check_latin Whether to check for unexpected Cyrillic/CJK titles on Latin-locale sites.
+	 * @return array{matched: array<int, string>, severity: string}
+	 */
+	public static function evaluate_visible_seo_spam_post( $title, $content, $site_host = '', $check_latin = false ) {
+		$matched  = array();
+		$severity = 'HIGH';
+		$title    = (string) $title;
+		$content  = (string) $content;
+
+		// Strip code/pre blocks so technical security articles discussing spam never false-flag.
+		$clean_body = (string) preg_replace(
+			array(
+				'/<!--\s*wp:(?:code|preformatted)\b[\s\S]*?\/wp:(?:code|preformatted)\s*-->/i',
+				'/<pre\b[^>]*>[\s\S]*?<\/pre>/i',
+				'/<code\b[^>]*>[\s\S]*?<\/code>/i',
+			),
+			'',
+			$content
+		);
+
+		$has_external_link = false;
+		if ( preg_match_all( '/<a\s+[^>]*href\s*=\s*[\'"](https?:\/\/[^\'"]+)[\'"]/i', $clean_body, $link_matches ) ) {
+			foreach ( $link_matches[1] as $href_url ) {
+				$link_host = strtolower( (string) wp_parse_url( $href_url, PHP_URL_HOST ) );
+				if ( '' !== $link_host ) {
+					$is_same_site = ( '' !== $site_host ) && (
+						$link_host === $site_host ||
+						( strlen( $link_host ) > strlen( $site_host ) && '.' . $site_host === substr( $link_host, -( strlen( $site_host ) + 1 ) ) )
+					);
+					if ( ! $is_same_site ) {
+						$has_external_link = true;
+						break;
+					}
+				}
+			}
+		}
+
+		// High-confidence gambling/betting/casino SEO spam brands & phrases (UTF-8).
+		$spam_brand_regex = '/\b(?:mostbet|1win|1xbet|vavada|pin-?up\s+casino|pinco\s+casino|lemon\s+casino|casino\s+zonder\s+cruks|zonder\s+cruks|online\s+pokies|payid\s+pokies|no\s+deposit\s+bonus\s+casino|slot\s+gacor|situs\s+slot|judi\s+online|kasyno\s+online|online\s+kasyno)\b|(?:мостбет|вавада|промокод[ыа]?\s+(?:мостбет|1win|1xbet)|скачать\s+(?:мостбет|1win|1xbet))/iu';
+
+		if ( preg_match( $spam_brand_regex, $title ) ) {
+			$matched[] = __( 'Visible Gambling / Casino SEO Spam Post Title', 'fbs-secure-optimize' );
+			$severity  = 'CRITICAL';
+		} elseif ( $has_external_link && preg_match( $spam_brand_regex, $clean_body ) ) {
+			$matched[] = __( 'Visible Gambling / Casino SEO Spam Content with Outbound Link', 'fbs-secure-optimize' );
+			$severity  = 'CRITICAL';
+		}
+
+		// Unexpected Cyrillic or CJK post title on a non-multilingual Latin-script WordPress site.
+		if ( $check_latin && '' !== $title ) {
+			$cyrillic_count = (int) preg_match_all( '/\p{Cyrillic}/u', $title );
+			$cjk_count      = (int) preg_match_all( '/[\p{Han}\p{Hiragana}\p{Katakana}]/u', $title );
+
+			if ( $cyrillic_count >= 6 ) {
+				$matched[] = __( 'Unexpected Cyrillic Post Title on Latin-Locale Site', 'fbs-secure-optimize' );
+				if ( $has_external_link ) {
+					$severity = 'CRITICAL';
+				}
+			} elseif ( $cjk_count >= 4 ) {
+				$matched[] = __( 'Unexpected CJK Post Title on Latin-Locale Site', 'fbs-secure-optimize' );
+				if ( $has_external_link ) {
+					$severity = 'CRITICAL';
+				}
+			}
+		}
+
+		return array(
+			'matched'  => $matched,
+			'severity' => $severity,
+		);
+	}
+
+	/**
 	 * Check whether a specific database table exists in MySQL.
 	 *
 	 * @since 3.0.0
@@ -597,21 +678,70 @@ class FBS_Secure_Optimize_Scanner_Forensics {
 			)
 		);
 
+		$flagged_post_ids = array();
 		if ( is_array( $injected_posts ) ) {
 			foreach ( $injected_posts as $ipost ) {
 				$eval_res = self::evaluate_post_html_injection( (string) $ipost->post_content );
 				if ( ! empty( $eval_res['matched'] ) ) {
-					$threats[] = array(
+					$pid                      = (int) $ipost->ID;
+					$flagged_post_ids[ $pid ] = true;
+					$threats[]                = array(
 						'source'      => 'wp_posts_content',
 						'table'       => $wpdb->posts,
-						'row_id'      => (int) $ipost->ID,
-						'name'        => sprintf( '%s #%d: "%s"', ucfirst( (string) $ipost->post_type ), (int) $ipost->ID, (string) $ipost->post_title ),
+						'row_id'      => $pid,
+						'name'        => sprintf( '%s #%d: "%s"', ucfirst( (string) $ipost->post_type ), $pid, (string) $ipost->post_title ),
 						'severity'    => $eval_res['severity'],
 						'is_active'   => true,
 						'reason'      => 'Injected Post HTML/JS: ' . implode( ' + ', $eval_res['matched'] ),
 						'preview'     => substr( (string) $ipost->post_content, 0, 500 ),
-						'can_disable' => false,
-						'can_delete'  => false,
+						'can_disable' => true,
+						'can_delete'  => true,
+					);
+				}
+			}
+		}
+
+		// 5b. Recent Published Posts & Pages Visible SEO / Gambling Spam & Unexpected Foreign-Script Audit.
+		$site_host      = strtolower( (string) wp_parse_url( home_url( '/' ), PHP_URL_HOST ) );
+		$site_locale    = function_exists( 'get_locale' ) ? strtolower( (string) get_locale() ) : 'en_us';
+		$is_multiling   = ( defined( 'ICL_SITEPRESS_VERSION' ) || function_exists( 'pll_current_language' ) || class_exists( 'TRP_Translate_Press' ) || defined( 'WEGLOT_VERSION' ) );
+		$is_latin_site  = ! $is_multiling && (bool) preg_match( '/^(?:en|fr|de|es|it|pt|nl|pl|cs|sv|nb|nn|da|fi)(?:_|$)/', $site_locale );
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$recent_posts = $wpdb->get_results(
+			"SELECT ID, post_title, post_type, post_content
+			 FROM {$wpdb->posts}
+			 WHERE post_type IN ('post', 'page')
+			   AND post_status = 'publish'
+			 ORDER BY post_date DESC
+			 LIMIT 150"
+		);
+
+		if ( is_array( $recent_posts ) ) {
+			foreach ( $recent_posts as $rpost ) {
+				$pid = (int) $rpost->ID;
+				if ( isset( $flagged_post_ids[ $pid ] ) ) {
+					continue;
+				}
+				$spam_res = self::evaluate_visible_seo_spam_post(
+					(string) $rpost->post_title,
+					(string) $rpost->post_content,
+					$site_host,
+					$is_latin_site
+				);
+				if ( ! empty( $spam_res['matched'] ) ) {
+					$flagged_post_ids[ $pid ] = true;
+					$threats[]                = array(
+						'source'      => 'wp_posts_content',
+						'table'       => $wpdb->posts,
+						'row_id'      => $pid,
+						'name'        => sprintf( '%s #%d: "%s"', ucfirst( (string) $rpost->post_type ), $pid, (string) $rpost->post_title ),
+						'severity'    => $spam_res['severity'],
+						'is_active'   => true,
+						'reason'      => 'SEO Spam Post: ' . implode( ' + ', $spam_res['matched'] ),
+						'preview'     => substr( (string) $rpost->post_content, 0, 500 ),
+						'can_disable' => true,
+						'can_delete'  => true,
 					);
 				}
 			}
@@ -924,6 +1054,29 @@ class FBS_Secure_Optimize_Scanner_Forensics {
 						continue;
 					}
 
+					// Ignore legitimate OS-level hosting security agents outside ABSPATH (e.g. Monarx Protect, Imunify360).
+					$host_agent_prefixes = apply_filters(
+						'fbsseop_trusted_host_agent_prefixes',
+						array(
+							'/var/lib/monarx-agent/',
+							'/usr/share/monarx',
+							'/usr/share/imunify360/',
+							'/opt/imunify360/',
+						)
+					);
+					$is_host_agent       = false;
+					if ( is_array( $host_agent_prefixes ) ) {
+						foreach ( $host_agent_prefixes as $agent_prefix ) {
+							if ( '' !== $agent_prefix && 0 === strpos( $file_lc, strtolower( (string) $agent_prefix ) ) ) {
+								$is_host_agent = true;
+								break;
+							}
+						}
+					}
+					if ( $is_host_agent ) {
+						continue;
+					}
+
 					$is_db_exec = (
 						false !== strpos( $file_lc, "eval()'d code" ) ||
 						false !== strpos( $file_lc, 'code-snippets' ) ||
@@ -978,9 +1131,10 @@ class FBS_Secure_Optimize_Scanner_Forensics {
 			}
 		}
 
-		// Audit _application_passwords across all users (highlighting Administrators).
+		// Audit _application_passwords across all users (highlighting Administrators and automated/chained persistence).
 		$app_passwords = array();
 		$cap_key       = $wpdb->prefix . 'capabilities';
+		$current_uid   = get_current_user_id();
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 		$app_rows = $wpdb->get_results(
@@ -1003,6 +1157,8 @@ class FBS_Secure_Optimize_Scanner_Forensics {
 
 				$caps     = maybe_unserialize( $arow->raw_caps );
 				$is_admin = is_array( $caps ) && ( ! empty( $caps['administrator'] ) || ! empty( $caps['manage_options'] ) );
+				$uid      = (int) $arow->user_id;
+				$ulogin   = (string) $arow->user_login;
 
 				foreach ( $items as $item ) {
 					if ( ! is_array( $item ) || empty( $item['uuid'] ) ) {
@@ -1011,25 +1167,117 @@ class FBS_Secure_Optimize_Scanner_Forensics {
 
 					$created_ts   = ! empty( $item['created'] ) ? (int) $item['created'] : 0;
 					$last_used_ts = ! empty( $item['last_used'] ) ? (int) $item['last_used'] : 0;
+					$token_name   = isset( $item['name'] ) ? (string) $item['name'] : __( '(Unnamed)', 'fbs-secure-optimize' );
+					$flags        = array();
+					$severity     = 'INFO';
+
+					// 1. Automated / malware bootstrap or bot token naming patterns.
+					if ( preg_match( '/^(?:auto-?bootstrap|bootstrap-[a-f0-9]{4,}|bot-?token|wp-?bot|rest-?bot|backdoor|shell|exploit|cron-?token|sync-?bot)$/i', trim( $token_name ) ) ) {
+						$flags[]  = __( 'Automated bootstrap/bot token name pattern', 'fbs-secure-optimize' );
+						$severity = 'CRITICAL';
+					}
+
+					// 2. Suspicious generated rogue-admin username holding an Application Password.
+					if ( $is_admin && preg_match( '/^(?:bot|wpbot|sysbot|autoboot|[a-z]{3,8}\d{4,6})$/i', $ulogin ) ) {
+						$flags[] = __( 'Suspicious generated/bot administrator login', 'fbs-secure-optimize' );
+						if ( 'CRITICAL' !== $severity ) {
+							$severity = 'HIGH';
+						}
+					}
 
 					$app_passwords[] = array(
-						'user_id'    => (int) $arow->user_id,
-						'user_login' => (string) $arow->user_login,
-						'user_email' => (string) $arow->user_email,
-						'is_admin'   => $is_admin,
-						'uuid'       => (string) $item['uuid'],
-						'name'       => isset( $item['name'] ) ? (string) $item['name'] : __( '(Unnamed)', 'fbs-secure-optimize' ),
-						'created'    => $created_ts > 0 ? gmdate( 'Y-m-d H:i', $created_ts ) : '—',
-						'last_used'  => $last_used_ts > 0 ? gmdate( 'Y-m-d H:i', $last_used_ts ) : __( 'Never', 'fbs-secure-optimize' ),
-						'last_ip'    => ! empty( $item['last_ip'] ) ? (string) $item['last_ip'] : '—',
+						'user_id'       => $uid,
+						'user_login'    => $ulogin,
+						'user_email'    => (string) $arow->user_email,
+						'is_admin'      => $is_admin,
+						'is_current'    => ( $current_uid > 0 && $uid === $current_uid ),
+						'uuid'          => (string) $item['uuid'],
+						'name'          => $token_name,
+						'created'       => $created_ts > 0 ? gmdate( 'Y-m-d H:i', $created_ts ) : '—',
+						'created_ts'    => $created_ts,
+						'last_used'     => $last_used_ts > 0 ? gmdate( 'Y-m-d H:i', $last_used_ts ) : __( 'Never', 'fbs-secure-optimize' ),
+						'last_used_ts'  => $last_used_ts,
+						'last_ip'       => ! empty( $item['last_ip'] ) ? (string) $item['last_ip'] : '—',
+						'severity'      => $severity,
+						'is_suspicious' => ! empty( $flags ),
+						'flags'         => $flags,
 					);
 				}
 			}
 		}
 
+		// 3. Cross-user timestamp correlation: detect chained REST API persistence where one admin token
+		// is used to mint another admin's token within 120 seconds, or multiple admin tokens are minted simultaneously.
+		$ap_count = count( $app_passwords );
+		for ( $i = 0; $i < $ap_count; $i++ ) {
+			if ( empty( $app_passwords[ $i ]['is_admin'] ) ) {
+				continue;
+			}
+			for ( $j = 0; $j < $ap_count; $j++ ) {
+				if ( $i === $j || empty( $app_passwords[ $j ]['is_admin'] ) ) {
+					continue;
+				}
+				if ( $app_passwords[ $i ]['user_id'] === $app_passwords[ $j ]['user_id'] ) {
+					continue;
+				}
+
+				$i_used    = (int) $app_passwords[ $i ]['last_used_ts'];
+				$i_created = (int) $app_passwords[ $i ]['created_ts'];
+				$j_created = (int) $app_passwords[ $j ]['created_ts'];
+
+				if ( $i_used > 0 && $j_created > 0 && abs( $j_created - $i_used ) <= 120 ) {
+					$chain_msg = sprintf(
+						/* translators: %s: Linked administrator username. */
+						__( 'Chained REST API persistence: created at same timestamp as "%s" token activity', 'fbs-secure-optimize' ),
+						$app_passwords[ $i ]['user_login']
+					);
+					if ( ! in_array( $chain_msg, $app_passwords[ $j ]['flags'], true ) ) {
+						$app_passwords[ $j ]['flags'][] = $chain_msg;
+					}
+					$app_passwords[ $j ]['is_suspicious'] = true;
+					$app_passwords[ $j ]['severity']      = 'CRITICAL';
+
+					$pivot_msg = sprintf(
+						/* translators: %s: Newly spawned administrator username. */
+						__( 'Pivot token: last used at exact creation timestamp of "%s" token', 'fbs-secure-optimize' ),
+						$app_passwords[ $j ]['user_login']
+					);
+					if ( ! in_array( $pivot_msg, $app_passwords[ $i ]['flags'], true ) ) {
+						$app_passwords[ $i ]['flags'][] = $pivot_msg;
+					}
+					$app_passwords[ $i ]['is_suspicious'] = true;
+					$app_passwords[ $i ]['severity']      = 'CRITICAL';
+				} elseif ( $i_created > 0 && $j_created > 0 && abs( $j_created - $i_created ) <= 120 ) {
+					$burst_msg = sprintf(
+						/* translators: %s: Other administrator username. */
+						__( 'Simultaneous admin token minting with "%s"', 'fbs-secure-optimize' ),
+						$app_passwords[ $j ]['user_login']
+					);
+					if ( ! in_array( $burst_msg, $app_passwords[ $i ]['flags'], true ) ) {
+						$app_passwords[ $i ]['flags'][] = $burst_msg;
+					}
+					$app_passwords[ $i ]['is_suspicious'] = true;
+					$app_passwords[ $i ]['severity']      = 'CRITICAL';
+				}
+			}
+		}
+
+		// Finalize human-readable reason string and strip internal timestamp fields.
+		$suspicious_app_passwords = 0;
+		foreach ( $app_passwords as $idx => $ap_item ) {
+			if ( ! empty( $ap_item['is_suspicious'] ) ) {
+				++$suspicious_app_passwords;
+			}
+			$app_passwords[ $idx ]['reason'] = ! empty( $ap_item['flags'] )
+				? implode( ' + ', $ap_item['flags'] )
+				: __( 'No automated persistence signature matched (verify manually)', 'fbs-secure-optimize' );
+			unset( $app_passwords[ $idx ]['created_ts'], $app_passwords[ $idx ]['last_used_ts'], $app_passwords[ $idx ]['flags'] );
+		}
+
 		return array(
-			'suspicious_hooks' => $suspicious_hooks,
-			'app_passwords'    => $app_passwords,
+			'suspicious_hooks'         => $suspicious_hooks,
+			'app_passwords'            => $app_passwords,
+			'suspicious_app_passwords' => $suspicious_app_passwords,
 		);
 	}
 
@@ -1758,6 +2006,21 @@ class FBS_Secure_Optimize_Scanner_Forensics {
 				wp_delete_post( $row_id, true );
 				/* translators: %d: Post ID. */
 				$msg = sprintf( __( 'Custom code post #%d permanently deleted.', 'fbs-secure-optimize' ), $row_id );
+			}
+		} elseif ( 'wp_posts_content' === $source && $row_id > 0 ) {
+			$post = get_post( $row_id );
+			if ( ! $post || ! in_array( $post->post_type, array( 'post', 'page' ), true ) ) {
+				wp_send_json_error( array( 'message' => __( 'Invalid post/page target.', 'fbs-secure-optimize' ) ) );
+			}
+
+			if ( 'deactivate' === $mode ) {
+				wp_trash_post( $row_id );
+				/* translators: %d: Post ID. */
+				$msg = sprintf( __( 'Flagged post #%d moved to Trash.', 'fbs-secure-optimize' ), $row_id );
+			} else {
+				wp_delete_post( $row_id, true );
+				/* translators: %d: Post ID. */
+				$msg = sprintf( __( 'Flagged post #%d permanently deleted.', 'fbs-secure-optimize' ), $row_id );
 			}
 		} elseif ( 'wp_options' === $source && 'delete' === $mode && $row_id > 0 ) {
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching

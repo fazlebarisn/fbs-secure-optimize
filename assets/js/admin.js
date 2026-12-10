@@ -468,7 +468,8 @@
 					html += '<td class="fbsseop-td-actions"><div class="fbsseop-row-actions">';
 					html += '<button type="button" class="fbsseop-btn fbsseop-btn--sm fbsseop-view-db-code-btn" data-source="' + escHtml(src) + '" data-rowid="' + escHtml(dbItem.row_id) + '" data-hook="' + escHtml(hookAttr) + '">View Full Code</button>';
 					if (dbItem.can_disable) {
-						html += '<button type="button" class="fbsseop-btn fbsseop-btn--sm fbsseop-btn--warn fbsseop-remediate-snippet-btn" data-mode="deactivate" data-source="' + escHtml(src) + '" data-rowid="' + escHtml(dbItem.row_id) + '">Deactivate</button>';
+						var disableLabel = src === 'wp_posts_content' ? 'Move to Trash' : 'Deactivate';
+						html += '<button type="button" class="fbsseop-btn fbsseop-btn--sm fbsseop-btn--warn fbsseop-remediate-snippet-btn" data-mode="deactivate" data-source="' + escHtml(src) + '" data-rowid="' + escHtml(dbItem.row_id) + '">' + escHtml(disableLabel) + '</button>';
 					}
 					if (dbItem.can_delete) {
 						var delLabel = src === 'wp_cron' ? 'Unschedule' : 'Delete';
@@ -611,17 +612,27 @@
 
 			// 6g. Active REST API Application Passwords Audit
 			if (d.app_passwords && d.app_passwords.length > 0) {
-				html += '<h3 class="fbsseop-scan-section-title"><span class="dashicons dashicons-admin-network"></span><span>Active Application Passwords Audit (' + d.app_passwords.length + ')</span></h3>';
-				html += '<div class="fbsseop-table-wrap"><table class="fbsseop-scan-table"><thead><tr><th>User</th><th>App Password Name</th><th>Created</th><th>Last Used & IP</th><th>Action</th></tr></thead><tbody>';
+				var suspApSuffix = (d.suspicious_app_passwords && d.suspicious_app_passwords > 0)
+					? ' — ' + d.suspicious_app_passwords + ' Suspicious'
+					: '';
+				html += '<h3 class="fbsseop-scan-section-title"><span class="dashicons dashicons-admin-network"></span><span>Active Application Passwords Audit (' + d.app_passwords.length + suspApSuffix + ')</span></h3>';
+				html += '<div class="fbsseop-table-wrap"><table class="fbsseop-scan-table"><thead><tr><th>Severity</th><th>User</th><th>App Password Name</th><th>Created / Last Used</th><th>Forensic Assessment</th><th>Action</th></tr></thead><tbody>';
 				$.each(d.app_passwords, function (_, ap) {
 					var rolePill = ap.is_admin ? ' <span class="fbsseop-sev fbsseop-sev--high">ADMIN</span>' : '';
+					var apSev = ap.severity || 'INFO';
+					var apReason = ap.reason || '';
 					html += '<tr>';
+					html += '<td><span class="fbsseop-sev ' + sevBadgeClass(apSev) + '">' + escHtml(apSev) + '</span></td>';
 					html += '<td><strong>' + escHtml(ap.user_login) + '</strong>' + rolePill + '</td>';
 					html += '<td><code>' + escHtml(ap.name) + '</code></td>';
-					html += '<td>' + escHtml(ap.created) + '</td>';
-					html += '<td>' + escHtml(ap.last_used) + ' (' + escHtml(ap.last_ip) + ')</td>';
-					html += '<td class="fbsseop-td-actions"><div class="fbsseop-row-actions"><button type="button" class="fbsseop-btn fbsseop-btn--sm fbsseop-btn--danger fbsseop-revoke-app-pass-btn" data-userid="' + escHtml(ap.user_id) + '" data-uuid="' + escHtml(ap.uuid) + '">Revoke</button></div></td>';
-					html += '</tr>';
+					html += '<td><div>Created: ' + escHtml(ap.created) + '</div><small>Used: ' + escHtml(ap.last_used) + ' (' + escHtml(ap.last_ip) + ')</small></td>';
+					html += '<td>' + escHtml(apReason) + '</td>';
+					html += '<td class="fbsseop-td-actions"><div class="fbsseop-row-actions">';
+					html += '<button type="button" class="fbsseop-btn fbsseop-btn--sm fbsseop-btn--danger fbsseop-revoke-app-pass-btn" data-userid="' + escHtml(ap.user_id) + '" data-uuid="' + escHtml(ap.uuid) + '">Revoke</button>';
+					if (ap.is_suspicious && ap.is_admin && !ap.is_current) {
+						html += '<button type="button" class="fbsseop-btn fbsseop-btn--sm fbsseop-btn--warn fbsseop-force-delete-user-btn" data-userid="' + escHtml(ap.user_id) + '">Force Delete User</button>';
+					}
+					html += '</div></td></tr>';
 				});
 				html += '</tbody></table></div>';
 			}

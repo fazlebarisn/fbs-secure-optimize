@@ -246,16 +246,17 @@ class FBS_Secure_Optimize_Scanner {
 		$active_snippets = $deep_db['active_snippets'];
 
 		// 7. Hidden/Rogue Administrator, 6-Hook Reflection & Application Passwords Audit.
-		$hidden_audit                      = self::detect_hidden_users();
-		$hook_app_audit                    = FBS_Secure_Optimize_Scanner_Forensics::audit_user_hooks_and_app_passwords();
-		$suspicious_hooks                  = $hook_app_audit['suspicious_hooks'];
-		$app_passwords                     = $hook_app_audit['app_passwords'];
-		$hidden_audit['suspicious_hooks']  = $suspicious_hooks;
+		$hidden_audit                     = self::detect_hidden_users();
+		$hook_app_audit                   = FBS_Secure_Optimize_Scanner_Forensics::audit_user_hooks_and_app_passwords();
+		$suspicious_hooks                 = $hook_app_audit['suspicious_hooks'];
+		$app_passwords                    = $hook_app_audit['app_passwords'];
+		$suspicious_app_passwords         = ! empty( $hook_app_audit['suspicious_app_passwords'] ) ? (int) $hook_app_audit['suspicious_app_passwords'] : 0;
+		$hidden_audit['suspicious_hooks'] = $suspicious_hooks;
 
 		$critical_hooks = 0;
 		foreach ( $suspicious_hooks as $shook ) {
 			if ( ! empty( $shook['is_critical'] ) ) {
-				$critical_hooks++;
+				++$critical_hooks;
 			}
 		}
 
@@ -275,7 +276,8 @@ class FBS_Secure_Optimize_Scanner {
 			+ count( $frontend_threats )
 			+ count( $user_violations )
 			+ ( ! empty( $hidden_audit['hidden_users'] ) ? count( $hidden_audit['hidden_users'] ) : 0 )
-			+ $critical_hooks;
+			+ $critical_hooks
+			+ $suspicious_app_passwords;
 
 		$summary = array(
 			'scanned_at'           => current_time( 'mysql' ),
@@ -286,19 +288,20 @@ class FBS_Secure_Optimize_Scanner {
 		update_option( 'fbsseop_last_scan_summary', $summary, false );
 
 		return array(
-			'scanned_at'           => $summary['scanned_at'],
-			'scanned_files'        => $scanned_count,
-			'verified_clean_files' => $verified_clean_count,
-			'total_issues'         => $total_issues,
-			'findings'             => $findings,
-			'mu_plugins'           => $mu_plugins,
-			'db_threats'           => $db_threats,
-			'active_snippets'      => $active_snippets,
-			'frontend_threats'     => $frontend_threats,
-			'hidden_audit'         => $hidden_audit,
-			'app_passwords'        => $app_passwords,
-			'user_violations'      => $user_violations,
-			'is_pro'               => FBS_Secure_Optimize_Controller::is_pro_active(),
+			'scanned_at'               => $summary['scanned_at'],
+			'scanned_files'            => $scanned_count,
+			'verified_clean_files'     => $verified_clean_count,
+			'total_issues'             => $total_issues,
+			'findings'                 => $findings,
+			'mu_plugins'               => $mu_plugins,
+			'db_threats'               => $db_threats,
+			'active_snippets'          => $active_snippets,
+			'frontend_threats'         => $frontend_threats,
+			'hidden_audit'             => $hidden_audit,
+			'app_passwords'            => $app_passwords,
+			'suspicious_app_passwords' => $suspicious_app_passwords,
+			'user_violations'          => $user_violations,
+			'is_pro'                   => FBS_Secure_Optimize_Controller::is_pro_active(),
 		);
 	}
 
