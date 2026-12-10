@@ -323,7 +323,7 @@ class FBS_Secure_Optimize_Scanner_Forensics {
 	 * (commonly injected via compromised REST API Application Passwords) and unexpected
 	 * foreign-script titles on single-language Latin-locale sites.
 	 *
-	 * @since 3.0.4
+	 * @since 3.0.5
 	 * @param string $title         Post title.
 	 * @param string $content       Post HTML content.
 	 * @param string $site_host     Lowercase current site hostname.

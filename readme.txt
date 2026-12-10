@@ -4,7 +4,7 @@ Tags: core-web-vitals, malware-scanner, security-headers, database-cleanup, logi
 Requires at least: 5.8
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 3.0.4
+Stable tag: 3.0.5
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -74,6 +74,7 @@ Close the most common entry points used in automated site compromises:
 * **Disable XML-RPC & `X-Pingback`:** Eliminates amplified `system.multicall` brute-force and pingback DDoS vectors.
 * **Block Username Harvesting:** Stops `?author=1` archive scans and restricts unauthenticated `REST API /wp/v2/users` enumeration.
 * **Lock Theme & Plugin File Editors:** Blocks arbitrary PHP code editing inside `wp-admin` via capability mapping (`map_meta_cap`).
+* **Disable WordPress Application Passwords (Opt-In):** Blocks REST API Application Password creation and authentication (`wp_is_application_passwords_available`) to stop fileless bot/spam persistence on sites that do not need external REST API tokens.
 * **High-Risk Plugin Detector:** Alerts you if risky file-manager or database-admin plugins are left active in production, with 1-click deactivation.
 
 **6. Deep Malware, Database Rootkit, Cloaking & Hidden-Admin Scanner (with 1-Click Direct-DB Remediation)**
@@ -83,7 +84,8 @@ Built from real-world forensic incident response to uncover stealth database roo
 * **Layer 3 — Zero-Tolerance `uploads/` Shell Scan:** Detects disguised PHP webshells inside `wp-content/uploads/`.
 * **Layer 4 — `mu-plugins` Persistence Audit:** Inspects Must-Use plugins where stealth malware hides from the standard Plugins screen.
 * **Layer 5 — Deep Database Code Snippets, CPTs & WP-Cron Scanner:** Directly queries `wp_snippets` / `ms_snippets` (*Code Snippets* — bypassing self-hiding `admin_footer` CSS/JS rootkits), *Header Footer Code Manager* (`hfcm_scripts`), *XYZ PHP Code*, Elementor Custom Code (`elementor_snippet`), *WPCode*, *Woody Snippets*, injected `post`/`page` content, header/footer `wp_options`, and scheduled `cron` persistence hooks—plus lists a complete **Active Database Code Snippets Inventory** for 100% visibility.
-* **Layer 6 — 6-Hook Reflection, Rogue-Admin Anomaly & Application Passwords Audit:** Uses PHP `Reflection` across `pre_user_query`, `views_users`, `users_list_table_query_args`, `load-user-edit.php`, `load-users.php`, and `delete_user` to pinpoint exact `file:line` or `eval()'d code` database hooks; cross-checks raw SQL `usermeta` capabilities against `get_users()` / `WP_User_Query` (catching hidden admins, empty/invalid emails, and default backdoor logins); and audits active REST API **Application Passwords** with 1-click revocation.
+* **Layer 6 — 6-Hook Reflection, Rogue-Admin Anomaly & Application Passwords Audit:** Uses PHP `Reflection` across `pre_user_query`, `views_users`, `users_list_table_query_args`, `load-user-edit.php`, `load-users.php`, and `delete_user` to pinpoint exact `file:line` or `eval()'d code` database hooks; cross-checks raw SQL `usermeta` capabilities against `get_users()` / `WP_User_Query` (catching hidden admins, empty/invalid emails, and default backdoor logins); and audits active REST API **Application Passwords** with automated bot-token naming detection, cross-user timestamp chain correlation, and 1-click revocation / force-delete.
+* **Visible SEO / Gambling Spam & Foreign-Script Post Scanner:** Inspects recent published posts and pages for visible multi-language gambling/casino SEO spam and unexpected foreign-script or foreign-language titles on single-language sites (automatically bypassed when WPML, Polylang, TranslatePress, or Weglot is active), with 1-click **Move to Trash** and **Delete** remediation.
 * **Front-End Live DOM & Googlebot Cloaked SEO Spam Scanner:** Performs dual HTTP loopback checks (Standard Visitor vs. Googlebot User-Agent + Google Referer) to catch off-screen hidden links (`left: -9999px`, `font-size: 0`) and conditional search-engine cloaking.
 * **Safe 1-Click Direct-DB Remediation Included Free:** View full database snippet payloads, deactivate or delete malicious snippets directly via `$wpdb`, force-delete tamper-protected rogue admin users directly in MySQL (reassigning authored posts safely), revoke Application Passwords, and purge all caches while invalidating other user sessions in one click.
 
@@ -160,6 +162,12 @@ Uninstalling the plugin through the **Plugins** screen cleanly removes its saved
 
 == Changelog ==
 
+= 3.0.5 =
+* New: Chained REST API Application Password Persistence Detection — automatically flags malware/bot token names (`auto-bootstrap`, `bootstrap-*`, `bot-token`, etc.), generated rogue-admin logins, and cross-user timestamp chains (tokens created within 120 seconds of another admin token's activity) as `CRITICAL` threats with 1-click **Revoke** and **Force Delete User** actions.
+* New: Visible Multi-Language Gambling/Casino SEO Spam & Foreign-Title Post Scanner — inspects the latest 150 published posts/pages for visible gambling/casino SEO spam brands and unexpected Cyrillic, CJK, or European-language titles on non-multilingual sites (auto-bypassed for WPML, Polylang, TranslatePress, and Weglot) with 1-click **Move to Trash** and **Delete** remediation.
+* New: Opt-in **Disable WordPress Application Passwords** toggle under **Headers & Hardening → WordPress Core Hardening** (`wp_is_application_passwords_available`) to block fileless REST API persistence on sites that do not use external REST API integrations.
+* Fix: Tightened the `base64_decode()` heuristic in the Deep DB & Theme Template Scanner so benign theme helper functions (e.g., `base64_decode( $original_string )` in commercial themes) no longer false-flag while `eval(base64_decode(...))`, `file_put_contents(..., base64_decode(...))`, superglobal-fed `base64_decode($_POST/$_GET)`, and large `140+`-char payload blobs remain flagged as `CRITICAL`/`HIGH`.
+
 = 3.0.4 =
 * Improved: Upgraded the 6-Layer Malware & Database Snippet Scanner with PHP `token_get_all()` lexical analysis (eliminating false positives from English comments and string labels), benign `uploads/` `index.php` directory-guard verification, Flagged Signature Pinpoint line excerpts in the File Preview modal, and a collapsible Active Database Snippets Inventory drawer.
 * New: Added Interactive Live Demo links (`demo.fbsfusion.com/secure-optimize-demo/`) across the plugin dashboard, Plugins screen, and readme.
@@ -232,6 +240,9 @@ Uninstalling the plugin through the **Plugins** screen cleanly removes its saved
 * Initial release on WordPress.org.
 
 == Upgrade Notice ==
+
+= 3.0.5 =
+Adds chained REST API Application Password persistence detection, visible multi-language gambling/SEO spam & foreign-title post scanning with 1-click Move to Trash/Delete, opt-in Disable Application Passwords hardening, and tightened base64_decode rules.
 
 = 3.0.4 =
 Upgrades the 6-Layer Malware Scanner with PHP tokenizer false-positive reduction, benign uploads/ index.php verification, Flagged Signature Pinpoint previews, and a collapsible DB Snippets drawer, plus WordPress 7.2 compatibility and Interactive Live Demo links.
