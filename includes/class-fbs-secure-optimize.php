@@ -650,9 +650,10 @@ class FBS_Secure_Optimize_Controller {
 			),
 			'wp_hardening'       => array(
 				'disable_xmlrpc'       => 1,
-				'disable_file_edit'    => 0,
-				'block_author_enum'    => 1,
-				'disable_rest_users'   => 1,
+				'disable_file_edit'     => 0,
+				'block_author_enum'     => 1,
+				'disable_rest_users'    => 1,
+				'disable_app_passwords' => 0,
 			),
 		);
 	}

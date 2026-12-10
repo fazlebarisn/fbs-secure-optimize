@@ -105,6 +105,11 @@ class FBS_Secure_Optimize_Hardening {
 			add_filter( 'rest_endpoints', array( $this, 'restrict_rest_user_endpoints' ) );
 		}
 
+		// 5. Disable WordPress REST API Application Passwords (opt-in, stops fileless REST API persistence).
+		if ( ! empty( $opts['disable_app_passwords'] ) ) {
+			add_filter( 'wp_is_application_passwords_available', '__return_false', 999 );
+		}
+
 		// AJAX endpoints for 1-click uploads shield & risky plugin deactivation.
 		add_action( 'wp_ajax_fbsseop_protect_uploads', array( $this, 'ajax_protect_uploads' ) );
 		add_action( 'wp_ajax_fbsseop_deactivate_risky_plugin', array( $this, 'ajax_deactivate_risky_plugin' ) );

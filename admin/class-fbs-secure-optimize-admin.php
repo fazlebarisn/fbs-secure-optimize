@@ -390,6 +390,7 @@ class FBS_Secure_Optimize_Admin {
 					'disable_file_edit',
 					'block_author_enum',
 					'disable_rest_users',
+					'disable_app_passwords',
 				);
 				foreach ( $harden_bools as $hdb ) {
 					$current['wp_hardening'][ $hdb ] = ! empty( $raw_input['wp_hardening'][ $hdb ] ) ? 1 : 0;
@@ -1147,7 +1148,8 @@ class FBS_Secure_Optimize_Admin {
 						'disable_xmlrpc'     => array( __( 'Disable XML-RPC & X-Pingback', 'fbs-secure-optimize' ), __( 'Blocks amplified brute-force and pingback DDoS attacks.', 'fbs-secure-optimize' ) ),
 						'block_author_enum'  => array( __( 'Block ?author=1 Username Enumeration', 'fbs-secure-optimize' ), __( 'Redirects bot author-archive probes to the homepage.', 'fbs-secure-optimize' ) ),
 						'disable_rest_users' => array( __( 'Restrict Unauthenticated REST /wp/v2/users', 'fbs-secure-optimize' ), __( 'Stops bots from harvesting admin usernames via the public REST API.', 'fbs-secure-optimize' ) ),
-						'disable_file_edit'  => array( __( 'Lock Theme & Plugin File Editors', 'fbs-secure-optimize' ), __( 'Blocks PHP code editing inside wp-admin via map_meta_cap.', 'fbs-secure-optimize' ) ),
+						'disable_file_edit'     => array( __( 'Lock Theme & Plugin File Editors', 'fbs-secure-optimize' ), __( 'Blocks PHP code editing inside wp-admin via map_meta_cap.', 'fbs-secure-optimize' ) ),
+						'disable_app_passwords' => array( __( 'Disable WordPress Application Passwords', 'fbs-secure-optimize' ), __( 'Blocks REST API Application Password creation and authentication to stop fileless bot/spam persistence (leave off if you use Zapier, Make, or the WordPress mobile app).', 'fbs-secure-optimize' ) ),
 					);
 					foreach ( $harden_fields as $hdkey => $hdmeta ) :
 						?>
