@@ -359,8 +359,8 @@ class FBS_Secure_Optimize_Scanner_Forensics {
 			}
 		}
 
-		// High-confidence gambling/betting/casino SEO spam brands & phrases (UTF-8).
-		$spam_brand_regex = '/\b(?:mostbet|1win|1xbet|vavada|pin-?up\s+casino|pinco\s+casino|lemon\s+casino|casino\s+zonder\s+cruks|zonder\s+cruks|online\s+pokies|payid\s+pokies|no\s+deposit\s+bonus\s+casino|slot\s+gacor|situs\s+slot|judi\s+online|kasyno\s+online|online\s+kasyno)\b|(?:мостбет|вавада|промокод[ыа]?\s+(?:мостбет|1win|1xbet)|скачать\s+(?:мостбет|1win|1xbet))/iu';
+		// High-confidence multi-language gambling/betting/casino SEO spam brands & phrases (UTF-8).
+		$spam_brand_regex = '/\b(?:mostbet|1win|1xbet|vavada|pin-?up\s+casino|pinco\s+casino|lemon\s+casino|pelican\s+casino|casumo\s+casino|nv\s+casino|vulkan\s+vegas|ice\s+casino|hitnspin|ggbet|casino\s+zonder\s+cruks|zonder\s+cruks|online\s+gokken|ohne\s+oasis|online\s+slots\s+ohne|online\s+casino\s+ohne|wettanbieter|wettgeld|sportwetten\s+bonus|casino\s+utan\s+svensk\s+licens|utan\s+svensk\s+licens|online\s+kasino|sázení\s+na\s+mobilu|online\s+pokies|payid\s+pokies|no\s+deposit\s+bonus\s+casino|slot\s+gacor|situs\s+slot|judi\s+online|kasyno\s+online|online\s+kasyno|kasynach\s+online|automaty\s+owocowe|bonus\s+bez\s+depozytu)\b|(?:мостбет|вавада|промокод[ыа]?\s+(?:мостбет|1win|1xbet)|скачать\s+(?:мостбет|1win|1xbet))/iu';
 
 		if ( preg_match( $spam_brand_regex, $title ) ) {
 			$matched[] = __( 'Visible Gambling / Casino SEO Spam Post Title', 'fbs-secure-optimize' );
