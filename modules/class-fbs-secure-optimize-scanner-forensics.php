@@ -86,7 +86,12 @@ class FBS_Secure_Optimize_Scanner_Forensics {
 			'Obfuscated Eval / Payload Execution'        => array(
 				'severity' => 'CRITICAL',
 				'target'   => 'php_tokens_only',
-				'regex'    => '/\b(?:' . $eval_kw . '|' . $b64_kw . '|gzinflate|gzuncompress|str_rot13|shell_exec|system|passthru|popen|proc_open|assert|create_function)\s*\(/i',
+				'regex'    => '/\b(?:' . $eval_kw . '|gzinflate|gzuncompress|str_rot13|shell_exec|system|passthru|popen|proc_open|assert|create_function)\s*\(/i',
+			),
+			'Encoded Request / Large Base64 Backdoor'    => array(
+				'severity' => 'CRITICAL',
+				'target'   => 'php_no_comments',
+				'regex'    => '/\b' . $b64_kw . '\s*\(\s*(?:\$_(?:POST|GET|REQUEST|COOKIE)|[\'"][A-Za-z0-9+\/=]{140,})/i',
 			),
 			'JavaScript String.fromCharCode Obfuscation' => array(
 				'severity' => 'HIGH',
@@ -319,13 +324,14 @@ class FBS_Secure_Optimize_Scanner_Forensics {
 	 * foreign-script titles on single-language Latin-locale sites.
 	 *
 	 * @since 3.0.4
-	 * @param string $title       Post title.
-	 * @param string $content     Post HTML content.
-	 * @param string $site_host   Lowercase current site hostname.
-	 * @param bool   $check_latin Whether to check for unexpected Cyrillic/CJK titles on Latin-locale sites.
+	 * @param string $title         Post title.
+	 * @param string $content       Post HTML content.
+	 * @param string $site_host     Lowercase current site hostname.
+	 * @param bool   $check_latin   Whether to check for unexpected Cyrillic/CJK titles on Latin-locale sites.
+	 * @param bool   $check_english Whether to check for unexpected European-language titles on single-language English sites.
 	 * @return array{matched: array<int, string>, severity: string}
 	 */
-	public static function evaluate_visible_seo_spam_post( $title, $content, $site_host = '', $check_latin = false ) {
+	public static function evaluate_visible_seo_spam_post( $title, $content, $site_host = '', $check_latin = false, $check_english = false ) {
 		$matched  = array();
 		$severity = 'HIGH';
 		$title    = (string) $title;
@@ -360,7 +366,7 @@ class FBS_Secure_Optimize_Scanner_Forensics {
 		}
 
 		// High-confidence multi-language gambling/betting/casino SEO spam brands & phrases (UTF-8).
-		$spam_brand_regex = '/\b(?:mostbet|1win|1xbet|vavada|pin-?up\s+casino|pinco\s+casino|lemon\s+casino|pelican\s+casino|casumo\s+casino|nv\s+casino|vulkan\s+vegas|ice\s+casino|hitnspin|ggbet|casino\s+zonder\s+cruks|zonder\s+cruks|online\s+gokken|ohne\s+oasis|online\s+slots\s+ohne|online\s+casino\s+ohne|wettanbieter|wettgeld|sportwetten\s+bonus|casino\s+utan\s+svensk\s+licens|utan\s+svensk\s+licens|online\s+kasino|sázení\s+na\s+mobilu|online\s+pokies|payid\s+pokies|no\s+deposit\s+bonus\s+casino|slot\s+gacor|situs\s+slot|judi\s+online|kasyno\s+online|online\s+kasyno|kasynach\s+online|automaty\s+owocowe|bonus\s+bez\s+depozytu)\b|(?:мостбет|вавада|промокод[ыа]?\s+(?:мостбет|1win|1xbet)|скачать\s+(?:мостбет|1win|1xbet))/iu';
+		$spam_brand_regex = '/\b(?:mostbet|1win|1xbet|vavada|pin-?up\s+casino|pinco\s+casino|lemon\s+casino|pelican\s+casino|casumo\s+casino|nv\s+casino|vulkan\s+vegas|ice\s+casino|hitnspin|ggbet|casino\s+zonder\s+cruks|zonder\s+cruks|online\s+gokken|ohne\s+oasis|online\s+slots\s+ohne|online\s+casino\s+ohne|online\s+casinos|online\s+casinoer|lokale\s+casinoer|wettanbieter|wettgeld|sportwetten\s+bonus|casino\s+utan\s+svensk\s+licens|utan\s+svensk\s+licens|online\s+kasino|sázení\s+na\s+mobilu|online\s+pokies|payid\s+pokies|no\s+deposit\s+bonus\s+casino|slot\s+gacor|situs\s+slot|judi\s+online|kasyno\s+online|online\s+kasyno|kasynach\s+online|automaty\s+owocowe|bonus\s+bez\s+depozytu)\b|(?:мостбет|вавада|промокод[ыа]?\s+(?:мостбет|1win|1xbet)|скачать\s+(?:мостбет|1win|1xbet))/iu';
 
 		if ( preg_match( $spam_brand_regex, $title ) ) {
 			$matched[] = __( 'Visible Gambling / Casino SEO Spam Post Title', 'fbs-secure-optimize' );
@@ -384,6 +390,34 @@ class FBS_Secure_Optimize_Scanner_Forensics {
 				$matched[] = __( 'Unexpected CJK Post Title on Latin-Locale Site', 'fbs-secure-optimize' );
 				if ( $has_external_link ) {
 					$severity = 'CRITICAL';
+				}
+			}
+		}
+
+		// Unexpected European-language post title on a non-multilingual English (en_*) site (requires 2+ distinct language-specific words).
+		if ( $check_english && empty( $matched ) && '' !== $title ) {
+			$eu_lang_rules = array(
+				'German'       => '/\b(?:wie|sollte|für|eine|einen|einem|einer|ihr|ihre|können|über|ohne|und|oder|mit|bei|zum|zur|sich|nicht|wird|sind|auch|durch|auswählen|verwalten|neuen)\b/iu',
+				'Polish'       => '/\b(?:wykorzystanie|porównanie|korzyści|wymagania|dotyczące|przejścia|obrotu|wyjaśnione|narzędziach|edukacyjnych|symulacjach|licencjonowanych|recenzja|kluczowe|kroki|aby|uniknąć|problemów|wypłatą|oraz|przez|który|które|dla|się|jest|można)\b/iu',
+				'Dutch'        => '/\b(?:welk|zonder|betaalt|controleer|vergunningen|betrouwbaarheid|voor|een|het|zijn|wordt|naar|deze|ook)\b/iu',
+				'Czech'        => '/\b(?:recenze|stažení|snadné|sázení|mobilu|efektivní|využití|promoakcí|jak|nebo|jsou|které|bez|více)\b/iu',
+				'Scandinavian' => '/\b(?:samlet|udenlandske|lokale|utan|svensk|licens|jämför|erbjudanden|skilj|från|och|eller|för|detta)\b/iu',
+			);
+
+			foreach ( $eu_lang_rules as $lang_name => $lang_regex ) {
+				if ( preg_match_all( $lang_regex, $title, $lang_hits ) ) {
+					$distinct_hits = array_unique( array_map( 'strtolower', $lang_hits[0] ) );
+					if ( count( $distinct_hits ) >= 2 ) {
+						$matched[] = sprintf(
+							/* translators: %s: Detected foreign language name. */
+							__( 'Unexpected %s Post Title on English-Locale Site', 'fbs-secure-optimize' ),
+							$lang_name
+						);
+						if ( $has_external_link ) {
+							$severity = 'CRITICAL';
+						}
+						break;
+					}
 				}
 			}
 		}
@@ -705,7 +739,8 @@ class FBS_Secure_Optimize_Scanner_Forensics {
 		$site_host      = strtolower( (string) wp_parse_url( home_url( '/' ), PHP_URL_HOST ) );
 		$site_locale    = function_exists( 'get_locale' ) ? strtolower( (string) get_locale() ) : 'en_us';
 		$is_multiling   = ( defined( 'ICL_SITEPRESS_VERSION' ) || function_exists( 'pll_current_language' ) || class_exists( 'TRP_Translate_Press' ) || defined( 'WEGLOT_VERSION' ) );
-		$is_latin_site  = ! $is_multiling && (bool) preg_match( '/^(?:en|fr|de|es|it|pt|nl|pl|cs|sv|nb|nn|da|fi)(?:_|$)/', $site_locale );
+		$is_latin_site   = ! $is_multiling && (bool) preg_match( '/^(?:en|fr|de|es|it|pt|nl|pl|cs|sv|nb|nn|da|fi)(?:_|$)/', $site_locale );
+		$is_english_site = ! $is_multiling && (bool) preg_match( '/^en(?:_|$)/', $site_locale );
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 		$recent_posts = $wpdb->get_results(
@@ -727,7 +762,8 @@ class FBS_Secure_Optimize_Scanner_Forensics {
 					(string) $rpost->post_title,
 					(string) $rpost->post_content,
 					$site_host,
-					$is_latin_site
+					$is_latin_site,
+					$is_english_site
 				);
 				if ( ! empty( $spam_res['matched'] ) ) {
 					$flagged_post_ids[ $pid ] = true;
