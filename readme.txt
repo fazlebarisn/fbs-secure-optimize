@@ -4,7 +4,7 @@ Tags: core-web-vitals, malware-scanner, security-headers, database-cleanup, logi
 Requires at least: 5.8
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 3.0.5
+Stable tag: 3.0.6
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -162,6 +162,12 @@ Uninstalling the plugin through the **Plugins** screen cleanly removes its saved
 
 == Changelog ==
 
+= 3.0.6 =
+* New: Zero-Obfuscation Stealth Admin-Cloaking Scanner — detects clean, unobfuscated PHP backdoors that hide rogue administrator accounts via CSS row hiding (`#user-ID { display:none }`), `views_users` count decrement tampering, hardcoded User ID exclusions across user-visibility hooks, and multi-hook correlation (`>= 2` user-visibility hooks in a single file escalated to `CRITICAL` with exact line numbers).
+* New: Expanded 13-Hook Runtime Reflection Attribution — reflects `$wp_filter` callbacks and anonymous closures across `admin_head-users.php`, `views_users`, `pre_user_query`, `pre_get_users`, `rest_user_query`, `rest_pre_dispatch`, `wp_dropdown_users_args`, `wp_sitemaps_users_query_args`, `users_list_table_query_args`, `load-user-edit.php`, `load-users.php`, `delete_user`, and `xmlrpc_methods`, pinpointing exact `file:line` origins.
+* New: Raw SQL Hidden-Admin, `views_users` Count-Tampering & Non-Routable Email Audit — compares raw SQL user/admin totals against `count_users()` and a live `views_users` filter probe, and flags stealth administrator logins (`bot`, `service`, `support`, `system`, `wp_admin`) and non-routable email domains (`.invalid`, `.local`, `.localhost`, `.test`, `.example`).
+* New: Full WordPress.org Plugin Checksum Integrity & Single-File `mtime` Anomaly Audit — verifies PHP files across all installed WordPress.org plugins against official SHA-256/MD5 checksums (catching modified or untracked PHP files even with zero obfuscation) and flags isolated 1–2 file modification timestamp anomalies in non-WP.org / bundled plugins.
+
 = 3.0.5 =
 * New: Chained REST API Application Password Persistence Detection — automatically flags malware/bot token names (`auto-bootstrap`, `bootstrap-*`, `bot-token`, etc.), generated rogue-admin logins, and cross-user timestamp chains (tokens created within 120 seconds of another admin token's activity) as `CRITICAL` threats with 1-click **Revoke** and **Force Delete User** actions.
 * New: Visible Multi-Language Gambling/Casino SEO Spam & Foreign-Title Post Scanner — inspects the latest 150 published posts/pages for visible gambling/casino SEO spam brands and unexpected Cyrillic, CJK, or European-language titles on non-multilingual sites (auto-bypassed for WPML, Polylang, TranslatePress, and Weglot) with 1-click **Move to Trash** and **Delete** remediation.
@@ -240,6 +246,9 @@ Uninstalling the plugin through the **Plugins** screen cleanly removes its saved
 * Initial release on WordPress.org.
 
 == Upgrade Notice ==
+
+= 3.0.6 =
+Adds zero-obfuscation stealth admin-cloaking detection, 13-hook runtime closure Reflection attribution, raw SQL vs. views_users count-tampering & .invalid email audits, and full WordPress.org plugin checksum + single-file mtime anomaly verification.
 
 = 3.0.5 =
 Adds chained REST API Application Password persistence detection, visible multi-language gambling/SEO spam & foreign-title post scanning with 1-click Move to Trash/Delete, opt-in Disable Application Passwords hardening, and tightened base64_decode rules.

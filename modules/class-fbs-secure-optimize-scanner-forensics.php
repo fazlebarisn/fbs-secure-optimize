@@ -1059,12 +1059,19 @@ class FBS_Secure_Optimize_Scanner_Forensics {
 		global $wpdb, $wp_filter;
 
 		$monitored_hooks = array(
-			'pre_user_query',
+			'admin_head-users.php',
 			'views_users',
+			'pre_user_query',
+			'pre_get_users',
+			'rest_user_query',
+			'rest_pre_dispatch',
+			'wp_dropdown_users_args',
+			'wp_sitemaps_users_query_args',
 			'users_list_table_query_args',
 			'load-user-edit.php',
 			'load-users.php',
 			'delete_user',
+			'xmlrpc_methods',
 		);
 
 		$suspicious_hooks = array();
@@ -1140,8 +1147,10 @@ class FBS_Secure_Optimize_Scanner_Forensics {
 						}
 					}
 
-					$severity = $is_db_exec ? 'CRITICAL' : 'HIGH';
-					$reason   = $is_db_exec
+					$is_stealth_cloaking = ( ! $is_db_exec && isset( $fn_source ) && self::is_user_hook_body_suspicious( $hook_name, $fn_source ) );
+					$is_critical_hook    = $is_db_exec || $is_stealth_cloaking;
+					$severity            = $is_critical_hook ? 'CRITICAL' : 'HIGH';
+					$reason              = $is_db_exec
 						? sprintf(
 							/* translators: %s: WordPress hook name. */
 							__( 'CRITICAL: Database-Executed / Cloaking Hook attached to "%s"', 'fbs-secure-optimize' ),
@@ -1149,7 +1158,7 @@ class FBS_Secure_Optimize_Scanner_Forensics {
 						)
 						: sprintf(
 							/* translators: %s: WordPress hook name. */
-							__( 'Suspicious user-concealment or tamper-blocking logic attached to "%s"', 'fbs-secure-optimize' ),
+							__( 'CRITICAL: Stealth user-concealment or tamper-blocking callback attached to "%s"', 'fbs-secure-optimize' ),
 							$hook_name
 						);
 
@@ -1160,7 +1169,7 @@ class FBS_Secure_Optimize_Scanner_Forensics {
 						'file'        => $rel_file,
 						'line'        => (int) $desc['line'],
 						'severity'    => $severity,
-						'is_critical' => $is_db_exec,
+						'is_critical' => $is_critical_hook,
 						'reason'      => $reason,
 					);
 				}
@@ -1381,6 +1390,26 @@ class FBS_Secure_Optimize_Scanner_Forensics {
 			return true;
 		}
 
+		// On admin_head-users.php, flag CSS hiding of specific #user-{ID} rows or script-based row removal.
+		if ( 'admin_head-users.php' === $hook_name ) {
+			return (bool) preg_match( '/(?:tr)?#user-\d+[\s\S]{0,120}(?:display\s*:\s*none|visibility\s*:\s*hidden)|#user-\d+\)\.remove\s*\(/i', $source );
+		}
+
+		// On views_users, flag count subtraction or regex count rewriting.
+		if ( 'views_users' === $hook_name ) {
+			return (bool) preg_match( '/preg_replace(?:_callback)?\s*\(|str_replace\s*\(|-\s*1\b|--\s*\$/i', $source );
+		}
+
+		// On rest_pre_dispatch, only flag callbacks targeting /wp/v2/users routes (blocking specific user IDs).
+		if ( 'rest_pre_dispatch' === $hook_name ) {
+			return (bool) preg_match( '/\/wp\/v2\/users(?:\/\d+)?/i', $source );
+		}
+
+		// On xmlrpc_methods, only flag callbacks stripping user enumeration/profile methods (wp.getUsers/wp.getUser/wp.getProfile).
+		if ( 'xmlrpc_methods' === $hook_name ) {
+			return (bool) preg_match( '/unset\s*\([^)]*[\'"]wp\.get(?:Users|User|Profile)[\'"]/i', $source );
+		}
+
 		// On delete_user / load-user-edit.php / load-users.php, normal plugins clean up user metadata; rootkits block edits via wp_die / exit / redirect.
 		if ( in_array( $hook_name, array( 'delete_user', 'load-user-edit.php', 'load-users.php' ), true ) ) {
 			// Legitimate commercial management plugins (e.g. WPMU DEV Dashboard protecting the Hub SSO owner account via translated wp_die).
@@ -1390,8 +1419,9 @@ class FBS_Secure_Optimize_Scanner_Forensics {
 			return (bool) preg_match( '/\b(?:wp_die|die|exit|wp_redirect|wp_safe_redirect)\s*(?:\(|;)|Invalid\s+user/i', $source );
 		}
 
-		// On pre_user_query / views_users / users_list_table_query_args, check for exclusion / count-spoofing patterns.
-		return (bool) preg_match( '/(?:user_login|NOT\s+IN|!=\s*[\'"]|<>\s*[\'"]|\bexclude\b|preg_replace\s*\(|str_replace\s*\()/i', $source );
+		// On pre_user_query / pre_get_users / rest_user_query / wp_dropdown_users_args / wp_sitemaps_users_query_args / users_list_table_query_args,
+		// check for exclusion, hardcoded user ID filtering, or count-spoofing patterns.
+		return (bool) preg_match( '/(?:user_login|NOT\s+IN|\bID\s*(?:!=|<>)|!=\s*[\'"]|<>\s*[\'"]|\bexclude\b|author__not_in|preg_replace\s*\(|str_replace\s*\()/i', $source );
 	}
 
 	/**
@@ -1687,6 +1717,268 @@ class FBS_Secure_Optimize_Scanner_Forensics {
 
 		set_transient( $cache_key, $decoded['files'], 7 * DAY_IN_SECONDS );
 		return $decoded['files'];
+	}
+
+	/**
+	 * Audit all installed plugins for:
+	 * 1. Full WordPress.org cryptographic checksum integrity (flags modified or untracked PHP files
+	 *    even when the injected code contains zero obfuscation or eval/shell signatures).
+	 * 2. Single-file timestamp (mtime) anomalies on non-WP.org / bundled plugins where 1-2 PHP files
+	 *    were modified significantly later (> 7 days) than the rest of the plugin directory.
+	 *
+	 * @since 3.0.6
+	 * @param array<string, bool> $already_flagged_files Map of ABSPATH-relative paths already flagged.
+	 * @return array<int, array<string, mixed>>
+	 */
+	public static function audit_wporg_plugin_checksums_and_mtimes( $already_flagged_files = array() ) {
+		$findings = array();
+
+		if ( ! function_exists( 'get_plugins' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/plugin.php';
+		}
+
+		$all_plugins  = get_plugins();
+		$plugins_root = wp_normalize_path( trailingslashit( WP_CONTENT_DIR ) . 'plugins/' );
+		$seen_slugs   = array();
+		$total_hashed = 0;
+
+		foreach ( $all_plugins as $basename => $pdata ) {
+			if ( $total_hashed >= 2000 ) {
+				break;
+			}
+
+			$parts = explode( '/', (string) $basename );
+			if ( count( $parts ) < 2 || empty( $parts[0] ) ) {
+				continue;
+			}
+
+			$slug = $parts[0];
+			if ( isset( $seen_slugs[ $slug ] ) ) {
+				continue;
+			}
+			$seen_slugs[ $slug ] = true;
+
+			if (
+				0 === strpos( $slug, 'fbs-secure-optimize' ) ||
+				'fbs-sentinel' === $slug ||
+				'wordfence' === $slug
+			) {
+				continue;
+			}
+
+			$plugin_dir = $plugins_root . $slug;
+			if ( ! is_dir( $plugin_dir ) || ! is_readable( $plugin_dir ) ) {
+				continue;
+			}
+
+			$version   = isset( $pdata['Version'] ) ? trim( (string) $pdata['Version'] ) : '';
+			$php_files = self::collect_plugin_php_files( $plugin_dir, 200 );
+			if ( empty( $php_files ) ) {
+				continue;
+			}
+
+			$checksums = ( '' !== $version ) ? self::get_wporg_plugin_checksums( $slug, $version ) : false;
+
+			if ( is_array( $checksums ) && ! empty( $checksums ) ) {
+				foreach ( $php_files as $full_path ) {
+					if ( $total_hashed >= 2000 ) {
+						break;
+					}
+					++$total_hashed;
+
+					$rel_path = FBS_Secure_Optimize_Scanner::normalize_rel_path( $full_path );
+					if ( isset( $already_flagged_files[ $rel_path ] ) ) {
+						continue;
+					}
+
+					$norm_full         = wp_normalize_path( $full_path );
+					$rel_inside_plugin = ltrim( substr( $norm_full, strlen( $plugin_dir ) ), '/' );
+
+					if ( isset( $checksums[ $rel_inside_plugin ] ) && is_array( $checksums[ $rel_inside_plugin ] ) ) {
+						$entry     = $checksums[ $rel_inside_plugin ];
+						$valid_md5 = isset( $entry['md5'] ) ? (array) $entry['md5'] : array();
+						$valid_sha = isset( $entry['sha256'] ) ? (array) $entry['sha256'] : array();
+						$local_md5 = (string) md5_file( $full_path );
+						$local_sha = function_exists( 'hash_file' ) ? (string) hash_file( 'sha256', $full_path ) : '';
+
+						$matches_hash = ( ( '' !== $local_sha && in_array( $local_sha, $valid_sha, true ) ) || in_array( $local_md5, $valid_md5, true ) );
+						if ( ! $matches_hash ) {
+							// Normalize CRLF -> LF before flagging mismatch.
+							// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local WP.org plugin checksum verification.
+							$raw = file_get_contents( $full_path );
+							if ( is_string( $raw ) ) {
+								$lf           = str_replace( "\r\n", "\n", $raw );
+								$matches_hash = in_array( md5( $lf ), $valid_md5, true ) || ( function_exists( 'hash' ) && in_array( hash( 'sha256', $lf ), $valid_sha, true ) );
+							}
+						}
+
+						if ( ! $matches_hash ) {
+							$already_flagged_files[ $rel_path ] = true;
+							$findings[]                         = array(
+								'type'       => 'plugin_checksum_modified',
+								'severity'   => 'CRITICAL',
+								'file'       => $rel_path,
+								'size'       => (int) filesize( $full_path ),
+								'mtime'      => gmdate( 'Y-m-d H:i:s', (int) filemtime( $full_path ) ),
+								'reason'     => sprintf(
+									/* translators: 1: Plugin slug, 2: Plugin version. */
+									__( 'Modified WordPress.org plugin file (checksum mismatch vs %1$s %2$s)', 'fbs-secure-optimize' ),
+									$slug,
+									$version
+								),
+								'can_delete' => true,
+								'preview'    => FBS_Secure_Optimize_Scanner::get_file_snippet( $full_path, 400 ),
+							);
+						}
+					} elseif ( 'index.php' !== strtolower( basename( $full_path ) ) && false === stripos( $rel_inside_plugin, 'cache/' ) ) {
+						$already_flagged_files[ $rel_path ] = true;
+						$findings[]                         = array(
+							'type'       => 'plugin_untracked_php',
+							'severity'   => 'HIGH',
+							'file'       => $rel_path,
+							'size'       => (int) filesize( $full_path ),
+							'mtime'      => gmdate( 'Y-m-d H:i:s', (int) filemtime( $full_path ) ),
+							'reason'     => sprintf(
+								/* translators: 1: Plugin slug, 2: Plugin version. */
+								__( 'Untracked PHP file inside official WordPress.org plugin (%1$s %2$s)', 'fbs-secure-optimize' ),
+								$slug,
+								$version
+							),
+							'can_delete' => true,
+							'preview'    => FBS_Secure_Optimize_Scanner::get_file_snippet( $full_path, 400 ),
+						);
+					}
+				}
+			} else {
+				// Non-WP.org / bundled plugin: check for single-file mtime anomalies (1-2 PHP files modified > 7 days after the rest).
+				$mtime_findings = self::detect_single_file_mtime_anomalies( $php_files, $slug, $already_flagged_files );
+				if ( ! empty( $mtime_findings ) ) {
+					foreach ( $mtime_findings as $mf ) {
+						$already_flagged_files[ $mf['file'] ] = true;
+						$findings[]                           = $mf;
+					}
+				}
+			}
+		}
+
+		return $findings;
+	}
+
+	/**
+	 * Recursively collect readable PHP files inside a plugin directory up to a safe limit.
+	 *
+	 * @since 3.0.6
+	 * @param string $dir   Plugin directory path.
+	 * @param int    $limit Max PHP files to collect.
+	 * @return array<int, string>
+	 */
+	private static function collect_plugin_php_files( $dir, $limit = 200 ) {
+		$collected = array();
+		if ( ! is_dir( $dir ) || ! is_readable( $dir ) ) {
+			return $collected;
+		}
+
+		try {
+			$iterator = new RecursiveIteratorIterator(
+				new RecursiveDirectoryIterator( $dir, FilesystemIterator::SKIP_DOTS )
+			);
+			foreach ( $iterator as $file_info ) {
+				if ( count( $collected ) >= $limit ) {
+					break;
+				}
+				if ( ! $file_info->isFile() || ! $file_info->isReadable() ) {
+					continue;
+				}
+				$ext = strtolower( (string) $file_info->getExtension() );
+				if ( in_array( $ext, array( 'php', 'phtml', 'php5', 'phar' ), true ) ) {
+					$collected[] = $file_info->getPathname();
+				}
+			}
+		} catch ( Exception $e ) {
+			return $collected;
+		}
+
+		return $collected;
+	}
+
+	/**
+	 * Detect single-file timestamp (mtime) anomalies inside a plugin folder:
+	 * flags when 1-2 PHP files have a much newer mtime (> 7 days) than >= 80% of the plugin's other PHP files.
+	 *
+	 * @since 3.0.6
+	 * @param array<int, string>  $php_files             Absolute paths to PHP files in the plugin.
+	 * @param string              $slug                  Plugin directory slug.
+	 * @param array<string, bool> $already_flagged_files Already-flagged ABSPATH-relative paths.
+	 * @return array<int, array<string, mixed>>
+	 */
+	public static function detect_single_file_mtime_anomalies( $php_files, $slug, $already_flagged_files = array() ) {
+		$count = count( $php_files );
+		if ( $count < 5 ) {
+			return array();
+		}
+
+		$mtimes = array();
+		foreach ( $php_files as $fpath ) {
+			$mt = @filemtime( $fpath ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Guard against transient stat failures.
+			if ( false !== $mt && $mt > 0 ) {
+				$mtimes[ $fpath ] = (int) $mt;
+			}
+		}
+
+		$valid_count = count( $mtimes );
+		if ( $valid_count < 5 ) {
+			return array();
+		}
+
+		$sorted = array_values( $mtimes );
+		sort( $sorted, SORT_NUMERIC );
+		$median_mtime = $sorted[ (int) floor( $valid_count / 2 ) ];
+		$threshold    = $median_mtime + ( 7 * DAY_IN_SECONDS );
+		$baseline_cap = $median_mtime + DAY_IN_SECONDS;
+
+		$outliers       = array();
+		$baseline_count = 0;
+
+		foreach ( $mtimes as $fpath => $mt ) {
+			if ( $mt <= $baseline_cap ) {
+				++$baseline_count;
+			} elseif ( $mt > $threshold ) {
+				$outliers[ $fpath ] = $mt;
+			}
+		}
+
+		// Only flag when 1-2 isolated files are outliers and at least 80% of the plugin shares the older baseline.
+		if ( count( $outliers ) < 1 || count( $outliers ) > 2 || ( $baseline_count / $valid_count ) < 0.8 ) {
+			return array();
+		}
+
+		$findings = array();
+		foreach ( $outliers as $fpath => $mt ) {
+			$rel_path = FBS_Secure_Optimize_Scanner::normalize_rel_path( $fpath );
+			if ( isset( $already_flagged_files[ $rel_path ] ) ) {
+				continue;
+			}
+
+			$days_newer = (int) round( ( $mt - $median_mtime ) / DAY_IN_SECONDS );
+			$findings[] = array(
+				'type'       => 'plugin_mtime_anomaly',
+				'severity'   => 'HIGH',
+				'file'       => $rel_path,
+				'size'       => (int) filesize( $fpath ),
+				'mtime'      => gmdate( 'Y-m-d H:i:s', $mt ),
+				'reason'     => sprintf(
+					/* translators: 1: Days newer than plugin baseline, 2: Plugin slug, 3: Plugin baseline UTC date. */
+					__( 'Single-file timestamp anomaly: modified %1$d day(s) after the rest of "%2$s" (baseline %3$s UTC)', 'fbs-secure-optimize' ),
+					$days_newer,
+					$slug,
+					gmdate( 'Y-m-d', $median_mtime )
+				),
+				'can_delete' => false,
+				'preview'    => FBS_Secure_Optimize_Scanner::get_file_snippet( $fpath, 400 ),
+			);
+		}
+
+		return $findings;
 	}
 
 	/**

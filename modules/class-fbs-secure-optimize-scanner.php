@@ -93,7 +93,10 @@ class FBS_Secure_Optimize_Scanner {
 			'OS Command Execution (shell_exec/system)'   => '/\b(?:shell_exec|system|passthru|popen|proc_open)\s*\(\s*\$/i',
 			'Obfuscation Chain (gzinflate/str_rot13)'    => '/\b(?:gzinflate|str_rot13)\s*\(\s*' . $b64_kw . '/i',
 			'Encoded Request Backdoor'                   => '/\b' . $b64_kw . '\s*\(\s*(?:\$_(?:POST|GET|REQUEST|COOKIE)|[\'"][A-Za-z0-9+\/=]{140,})/i',
-			'Hidden Admin Filter (pre_user_query)'       => '/add_(?:action|filter)\s*\(\s*[\'"]pre_user_query[\'"][\s\S]{0,300}(?:user_login|ID\s*!=|NOT\s+IN)/i',
+			'Hidden Admin Filter (pre_user_query)'       => '/add_(?:action|filter)\s*\(\s*[\'"]pre_user_query[\'"][\s\S]{0,300}(?:user_login|ID\s*(?:!=|<>)|NOT\s+IN)/i',
+			'CSS Admin Row Hiding (#user-ID)'            => '/(?:admin_head-users\.php|admin_head)[\s\S]{0,600}(?:tr)?#user-\d+[\s\S]{0,120}display\s*:\s*none/i',
+			'User Count Tampering (views_users)'         => '/views_users[\s\S]{0,600}(?:preg_replace(?:_callback)?\s*\([\s\S]{0,300}(?:-\s*1|--)|--\s*\$|\$\w+\[\d+\]\s*-\s*1)/i',
+			'Hardcoded User ID Exclusion Hook'           => '/(?:pre_user_query|pre_get_users|rest_user_query|wp_dropdown_users_args|wp_sitemaps_users_query_args|rest_pre_dispatch)[\s\S]{0,700}(?:\bID\s*(?:<>|!=)\s*(?:%d|\d+)\b|\bexclude\b[\s\S]{0,80}=\s*(?:\[?\s*\d+|array\s*\(\s*\d+)|\/wp\/v2\/users\/\d+\b)/i',
 			'Direct Capability Injection (usermeta)'     => '/\bupdate_user_meta\s*\([^;]*capabilities[^;]*administrator/i',
 			'Unauthorized Admin Creation'                => '/\b(?:wp_insert_user|wp_create_user)\s*\([\s\S]{0,250}administrator/i',
 		);
@@ -224,18 +227,30 @@ class FBS_Secure_Optimize_Scanner {
 		}
 
 		// 5b. Active & Parent Theme Official Checksum & Rootkit/Spam Template Audit.
+		$existing_files = array();
+		foreach ( $findings as $f_item ) {
+			if ( ! empty( $f_item['file'] ) ) {
+				$existing_files[ $f_item['file'] ] = true;
+			}
+		}
+
 		$theme_findings = FBS_Secure_Optimize_Scanner_Forensics::audit_active_and_parent_themes();
 		if ( ! empty( $theme_findings ) ) {
-			$existing_files = array();
-			foreach ( $findings as $f_item ) {
-				if ( ! empty( $f_item['file'] ) ) {
-					$existing_files[ $f_item['file'] ] = true;
-				}
-			}
 			foreach ( $theme_findings as $tf_item ) {
 				if ( empty( $existing_files[ $tf_item['file'] ] ) ) {
-					$findings[]                          = $tf_item;
+					$findings[]                         = $tf_item;
 					$existing_files[ $tf_item['file'] ] = true;
+				}
+			}
+		}
+
+		// 5c. Full WordPress.org Plugin Checksum Integrity & Single-File Timestamp Anomaly Audit.
+		$plugin_integrity_findings = FBS_Secure_Optimize_Scanner_Forensics::audit_wporg_plugin_checksums_and_mtimes( $existing_files );
+		if ( ! empty( $plugin_integrity_findings ) ) {
+			foreach ( $plugin_integrity_findings as $pif_item ) {
+				if ( empty( $existing_files[ $pif_item['file'] ] ) ) {
+					$findings[]                          = $pif_item;
+					$existing_files[ $pif_item['file'] ] = true;
 				}
 			}
 		}
@@ -757,6 +772,105 @@ class FBS_Secure_Optimize_Scanner {
 	}
 
 	/**
+	 * Evaluate a PHP file's raw contents for zero-obfuscation stealth admin-cloaking patterns:
+	 * - CSS row hiding targeting #user-{ID} with display:none
+	 * - views_users user-count subtraction / preg_replace_callback tampering
+	 * - Hardcoded numeric User ID exclusions across user-visibility hooks
+	 * - Multi-hook escalation when >= 2 distinct user-visibility hooks are registered in one file
+	 *
+	 * @since 3.0.6
+	 * @param string $content Raw PHP file contents.
+	 * @return array{matched: bool, severity: string, reason: string, line: int, offset: int}
+	 */
+	public static function evaluate_stealth_user_cloaking( $content ) {
+		$empty = array(
+			'matched'  => false,
+			'severity' => 'HIGH',
+			'reason'   => '',
+			'line'     => 0,
+			'offset'   => 0,
+		);
+
+		if ( ! is_string( $content ) || '' === $content ) {
+			return $empty;
+		}
+
+		$signals      = array();
+		$severity     = 'HIGH';
+		$first_offset = null;
+
+		// 1. CSS User Row Hiding (CRITICAL).
+		if ( preg_match( '/(?:admin_head-users\.php|admin_head)[\s\S]{0,600}(?:tr)?#user-\d+[\s\S]{0,120}display\s*:\s*none/i', $content, $m, PREG_OFFSET_CAPTURE ) ) {
+			$signals[]    = 'CSS User Row Hiding (#user-ID display:none)';
+			$severity     = 'CRITICAL';
+			$first_offset = (int) $m[0][1];
+		}
+
+		// 2. User Count Tampering in views_users (CRITICAL).
+		if ( preg_match( '/views_users[\s\S]{0,600}(?:preg_replace(?:_callback)?\s*\([\s\S]{0,300}(?:-\s*1|--)|--\s*\$|\$\w+\[\d+\]\s*-\s*1)/i', $content, $m, PREG_OFFSET_CAPTURE ) ) {
+			$signals[] = 'User Count Tampering (views_users decrement)';
+			$severity  = 'CRITICAL';
+			if ( null === $first_offset || (int) $m[0][1] < $first_offset ) {
+				$first_offset = (int) $m[0][1];
+			}
+		}
+
+		// 3. Hardcoded Numeric User ID Exclusion (HIGH).
+		if ( preg_match( '/(?:pre_user_query|pre_get_users|rest_user_query|wp_dropdown_users_args|wp_sitemaps_users_query_args|rest_pre_dispatch)[\s\S]{0,700}(?:\bID\s*(?:<>|!=)\s*(?:%d|\d+)\b|\bexclude\b[\s\S]{0,80}=\s*(?:\[?\s*\d+|array\s*\(\s*\d+)|\/wp\/v2\/users\/\d+\b)/i', $content, $m, PREG_OFFSET_CAPTURE ) ) {
+			$signals[] = 'Hardcoded User ID Exclusion';
+			if ( null === $first_offset || (int) $m[0][1] < $first_offset ) {
+				$first_offset = (int) $m[0][1];
+			}
+		}
+
+		// 4. Multi-Signal Escalation (CRITICAL): >= 2 distinct user-visibility hooks in a single PHP file.
+		$visibility_hooks = array(
+			'pre_user_query',
+			'pre_get_users',
+			'views_users',
+			'admin_head-users.php',
+			'rest_user_query',
+			'rest_pre_dispatch',
+			'wp_dropdown_users_args',
+			'wp_sitemaps_users_query_args',
+		);
+
+		$hooked_found = array();
+		foreach ( $visibility_hooks as $vhook ) {
+			$pattern = '/add_(?:action|filter)\s*\(\s*[\'"]' . preg_quote( $vhook, '/' ) . '[\'"]/i';
+			if ( preg_match( $pattern, $content, $hm, PREG_OFFSET_CAPTURE ) ) {
+				$hooked_found[] = $vhook;
+				if ( null === $first_offset || (int) $hm[0][1] < $first_offset ) {
+					$first_offset = (int) $hm[0][1];
+				}
+			}
+		}
+
+		if ( count( $hooked_found ) >= 2 ) {
+			$severity = 'CRITICAL';
+			array_unshift(
+				$signals,
+				sprintf( 'Stealth Admin Concealment Backdoor (%d user-visibility hooks: %s)', count( $hooked_found ), implode( ', ', $hooked_found ) )
+			);
+		}
+
+		if ( empty( $signals ) ) {
+			return $empty;
+		}
+
+		$offset   = null !== $first_offset ? (int) $first_offset : 0;
+		$line_num = substr_count( substr( $content, 0, $offset ), "\n" ) + 1;
+
+		return array(
+			'matched'  => true,
+			'severity' => $severity,
+			'reason'   => implode( ' + ', $signals ) . ' (Line ' . $line_num . ')',
+			'line'     => $line_num,
+			'offset'   => $offset,
+		);
+	}
+
+	/**
 	 * Recursively scan plugins and themes for backdoor signatures, verifying matched
 	 * WordPress.org plugin files against official cryptographic checksums to eliminate vendor false positives.
 	 *
@@ -809,6 +923,29 @@ class FBS_Secure_Optimize_Scanner {
 					// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local PHP file heuristic scan.
 					$content = file_get_contents( $path );
 					if ( false !== $content ) {
+						$stealth = self::evaluate_stealth_user_cloaking( $content );
+						if ( $stealth['matched'] ) {
+							if ( false !== strpos( $normalized, '/plugins/' ) && FBS_Secure_Optimize_Scanner_Forensics::is_verified_official_wporg_plugin_file( $path ) ) {
+								++$verified_clean_count;
+								continue;
+							}
+
+							$start      = max( 0, $stealth['offset'] - 100 );
+							$snippet    = substr( $content, $start, 350 );
+							$infected[] = array(
+								'type'       => 'stealth_user_cloaking',
+								'severity'   => $stealth['severity'],
+								'file'       => self::normalize_rel_path( $path ),
+								'line'       => $stealth['line'],
+								'size'       => (int) $size,
+								'mtime'      => gmdate( 'Y-m-d H:i:s', (int) filemtime( $path ) ),
+								'reason'     => $stealth['reason'],
+								'can_delete' => true,
+								'preview'    => $snippet,
+							);
+							continue;
+						}
+
 						foreach ( $signatures as $label => $pattern ) {
 							if ( preg_match( $pattern, $content, $matches, PREG_OFFSET_CAPTURE ) ) {
 								if ( self::is_known_safe_library_match( $normalized, $label, $content ) ) {
@@ -816,21 +953,23 @@ class FBS_Secure_Optimize_Scanner {
 								}
 
 								if ( false !== strpos( $normalized, '/plugins/' ) && FBS_Secure_Optimize_Scanner_Forensics::is_verified_official_wporg_plugin_file( $path ) ) {
-									$verified_clean_count++;
+									++$verified_clean_count;
 									break;
 								}
 
-								$offset  = isset( $matches[0][1] ) ? (int) $matches[0][1] : 0;
-								$start   = max( 0, $offset - 100 );
-								$snippet = substr( $content, $start, 350 );
+								$offset   = isset( $matches[0][1] ) ? (int) $matches[0][1] : 0;
+								$line_num = substr_count( substr( $content, 0, $offset ), "\n" ) + 1;
+								$start    = max( 0, $offset - 100 );
+								$snippet  = substr( $content, $start, 350 );
 
 								$infected[] = array(
 									'type'       => 'heuristic_match',
 									'severity'   => 'HIGH',
 									'file'       => self::normalize_rel_path( $path ),
+									'line'       => $line_num,
 									'size'       => (int) $size,
 									'mtime'      => gmdate( 'Y-m-d H:i:s', (int) filemtime( $path ) ),
-									'reason'     => 'Matched Signature: ' . $label,
+									'reason'     => 'Matched Signature: ' . $label . ' (Line ' . $line_num . ')',
 									'can_delete' => true,
 									'preview'    => $snippet,
 								);
@@ -971,18 +1110,69 @@ class FBS_Secure_Optimize_Scanner {
 		);
 		$visible_ids = array_map( 'intval', (array) $all_query->get_results() );
 
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Direct SQL total users count bypassing WP hooks.
+		$raw_total_users = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->users}" );
+
 		$suspicious_logins = array(
+			'bot',
+			'service',
+			'support',
+			'system',
 			'wp',
+			'wp_admin',
 			'admin_backup',
 			'wp_support',
 			'support_user',
 			'wordpress',
-			'system',
 			'testadmin',
 			'sysadmin',
-			'wp_admin',
 			'backup_admin',
 		);
+
+		$count_discrepancies = array();
+		$raw_admin_count     = count( $raw_admin_map );
+
+		if ( function_exists( 'count_users' ) ) {
+			$wp_counts     = count_users();
+			$wp_total      = isset( $wp_counts['total_users'] ) ? (int) $wp_counts['total_users'] : $raw_total_users;
+			$wp_admin_cnt  = isset( $wp_counts['avail_roles']['administrator'] ) ? (int) $wp_counts['avail_roles']['administrator'] : $raw_admin_count;
+			if ( $wp_total < $raw_total_users || $wp_admin_cnt < $raw_admin_count ) {
+				$count_discrepancies[] = sprintf(
+					/* translators: 1: count_users() total, 2: raw SQL total, 3: count_users() admins, 4: raw SQL admins. */
+					__( 'CRITICAL: Hidden/Cloaked User Detected — count_users() reports %1$d total / %3$d admin(s) vs raw SQL %2$d total / %4$d admin(s)', 'fbs-secure-optimize' ),
+					$wp_total,
+					$raw_total_users,
+					$wp_admin_cnt,
+					$raw_admin_count
+				);
+			}
+		}
+
+		// Probe views_users filter with synthetic baseline links to catch count-decrement cloaking hooks (e.g. $m[1] - 1).
+		$probe_views = array(
+			'all'           => sprintf( '<a href="users.php">All <span class="count">(%d)</span></a>', $raw_total_users ),
+			'administrator' => sprintf( '<a href="users.php?role=administrator">Administrator <span class="count">(%d)</span></a>', $raw_admin_count ),
+		);
+		$filtered_views = apply_filters( 'views_users', $probe_views );
+		if ( is_array( $filtered_views ) ) {
+			$filt_all = ( isset( $filtered_views['all'] ) && preg_match( '/\((\d+)\)/', (string) $filtered_views['all'], $ma ) )
+				? (int) $ma[1]
+				: $raw_total_users;
+			$filt_adm = ( isset( $filtered_views['administrator'] ) && preg_match( '/\((\d+)\)/', (string) $filtered_views['administrator'], $mad ) )
+				? (int) $mad[1]
+				: $raw_admin_count;
+
+			if ( $filt_all < $raw_total_users || $filt_adm < $raw_admin_count ) {
+				$count_discrepancies[] = sprintf(
+					/* translators: 1: views_users All count, 2: raw SQL total, 3: views_users Admin count, 4: raw SQL admins. */
+					__( 'CRITICAL: Hidden/Cloaked User Detected — views_users filter tampers counts to All (%1$d) / Administrator (%3$d) vs raw SQL All (%2$d) / Administrator (%4$d)', 'fbs-secure-optimize' ),
+					$filt_all,
+					$raw_total_users,
+					$filt_adm,
+					$raw_admin_count
+				);
+			}
+		}
 
 		$hidden_users = array();
 		foreach ( $raw_admin_map as $uid => $uinfo ) {
@@ -1003,12 +1193,18 @@ class FBS_Secure_Optimize_Scanner {
 
 			if ( '' === $email_trimmed || ! is_email( $email_trimmed ) ) {
 				$reasons[] = __( 'Rogue admin anomaly: empty or invalid email address', 'fbs-secure-optimize' );
+			} elseif ( preg_match( '/\.invalid$/i', $email_trimmed ) || ( ! $uinfo['is_current'] && preg_match( '/\.(?:local|localhost|test|example)$/i', $email_trimmed ) ) ) {
+				$reasons[] = sprintf(
+					/* translators: %s: Suspicious administrator email address. */
+					__( 'Suspicious/non-routable administrator email domain ("%s")', 'fbs-secure-optimize' ),
+					$email_trimmed
+				);
 			}
 
 			if ( in_array( $login_lc, $suspicious_logins, true ) && ! $uinfo['is_current'] ) {
 				$reasons[] = sprintf(
 					/* translators: %s: Suspicious administrator login name. */
-					__( 'Suspicious backdoor login name ("%s")', 'fbs-secure-optimize' ),
+					__( 'Suspicious stealth/backdoor login name ("%s")', 'fbs-secure-optimize' ),
 					$uinfo['user_login']
 				);
 			}
@@ -1018,8 +1214,21 @@ class FBS_Secure_Optimize_Scanner {
 			}
 
 			if ( ! empty( $reasons ) ) {
+				if ( ! empty( $count_discrepancies ) ) {
+					$reasons = array_merge( $reasons, $count_discrepancies );
+				}
 				$uinfo['hidden_type'] = implode( ' • ', $reasons );
 				$hidden_users[ $uid ] = $uinfo;
+			}
+		}
+
+		// If views_users/count_users tampered counts but no single user row was individually flagged, surface all non-current admins for review.
+		if ( ! empty( $count_discrepancies ) && empty( $hidden_users ) ) {
+			foreach ( $raw_admin_map as $uid => $uinfo ) {
+				if ( ! $uinfo['is_current'] ) {
+					$uinfo['hidden_type'] = implode( ' • ', $count_discrepancies );
+					$hidden_users[ $uid ] = $uinfo;
+				}
 			}
 		}
 
@@ -1039,10 +1248,12 @@ class FBS_Secure_Optimize_Scanner {
 		}
 
 		return array(
-			'raw_admin_count'   => count( $raw_admin_map ),
-			'query_admin_count' => count( $queried_ids ),
-			'hidden_users'      => array_values( $hidden_users ),
-			'hooked_callbacks'  => $hooked_callbacks,
+			'raw_total_users'     => $raw_total_users,
+			'raw_admin_count'     => $raw_admin_count,
+			'query_admin_count'   => count( $queried_ids ),
+			'count_discrepancies' => $count_discrepancies,
+			'hidden_users'        => array_values( $hidden_users ),
+			'hooked_callbacks'    => $hooked_callbacks,
 		);
 	}
 
