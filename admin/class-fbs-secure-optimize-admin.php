@@ -1103,7 +1103,10 @@ class FBS_Secure_Optimize_Admin {
 					<div class="fbsseop-panel__header">
 						<div>
 							<h2><?php esc_html_e( 'HTTP Security Headers', 'fbs-secure-optimize' ); ?></h2>
-							<p><?php esc_html_e( 'Safe, non-breaking browser defense headers for Grade A security posture.', 'fbs-secure-optimize' ); ?></p>
+							<p>
+								<?php esc_html_e( 'Safe, non-breaking browser defense headers for Grade A security posture.', 'fbs-secure-optimize' ); ?>
+								<a href="<?php echo esc_url( FBS_Secure_Optimize_Controller::utm_url( 'hire-us/?package=speed-security-rescue', 'plugin-headers-audit', 'security-tab' ) ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'Need zero-breakage CSP tuning on staging? Request a Founder Audit →', 'fbs-secure-optimize' ); ?></a>
+							</p>
 						</div>
 					</div>
 
@@ -1373,6 +1376,16 @@ class FBS_Secure_Optimize_Admin {
 			<?php endif; ?>
 
 			<div id="fbsseop-scan-results" class="fbsseop-scan-results" style="display:none;"></div>
+
+			<div class="fbsseop-pro-callout" style="margin-top:18px;">
+				<div>
+					<strong><?php esc_html_e( 'Found Stealth Hooks, 502 Crashes, or Need a Staging-First Malware & Speed Rescue?', 'fbs-secure-optimize' ); ?></strong>
+					<span><?php esc_html_e( 'Plugin author Fazle Bari personally performs deep filesystem/SQL malware cleanups, Grade A+ CSP rollouts, and sub-second WooCommerce TTFB rescues ($495 fixed scope, verified on staging first).', 'fbs-secure-optimize' ); ?></span>
+				</div>
+				<a href="<?php echo esc_url( FBS_Secure_Optimize_Controller::utm_url( 'hire-us/?package=speed-security-rescue', 'plugin-scanner-audit', 'scanner-tab' ) ); ?>" target="_blank" rel="noopener" class="fbsseop-btn">
+					<?php esc_html_e( 'Request Free 2-Min Founder Audit ↗', 'fbs-secure-optimize' ); ?>
+				</a>
+			</div>
 
 			<!-- Safe Code Preview Drawer -->
 			<div id="fbsseop-preview-modal" class="fbsseop-modal" style="display:none;">

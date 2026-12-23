@@ -91,16 +91,21 @@
 		var isEnabled = $checkbox.is(':checked') ? 1 : 0;
 		var $card = $checkbox.closest('.fbsseop-module-card');
 
-		$card.toggleClass('is-enabled', !!isEnabled).toggleClass('is-disabled', !isEnabled);
-		$card.find('.fbsseop-status-text').text(isEnabled ? '● Active' : '○ Disabled');
+		var applyToggleVisual = function (enabledState) {
+			$checkbox.prop('checked', !!enabledState);
+			$card.toggleClass('is-enabled', !!enabledState).toggleClass('is-disabled', !enabledState);
+			$card.find('.fbsseop-status-text').text(enabledState ? '● Active' : '○ Disabled');
 
-		if (isEnabled) {
-			$card.find('.fbsseop-configure-link').fadeIn(140);
-		} else {
-			$card.find('.fbsseop-configure-link').fadeOut(140);
-		}
+			if (enabledState) {
+				$card.find('.fbsseop-configure-link').fadeIn(140);
+			} else {
+				$card.find('.fbsseop-configure-link').fadeOut(140);
+			}
 
-		syncModuleVisibility(collectCurrentModuleStates());
+			syncModuleVisibility(collectCurrentModuleStates());
+		};
+
+		applyToggleVisual(isEnabled);
 
 		$.post(fbsseopAdmin.ajaxUrl, {
 			action: 'fbsseop_toggle_module',
@@ -118,8 +123,12 @@
 				}
 				showToast(res.data.message, false);
 			} else {
+				applyToggleVisual(isEnabled ? 0 : 1);
 				showToast((res && res.data && res.data.message) || fbsseopAdmin.strings.genericError, true);
 			}
+		}).fail(function () {
+			applyToggleVisual(isEnabled ? 0 : 1);
+			showToast(fbsseopAdmin.strings.genericError, true);
 		});
 	});
 
