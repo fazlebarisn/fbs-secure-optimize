@@ -3,7 +3,7 @@
  * Plugin Name:       FBS Secure Optimize – Speed Optimization, Security Headers & Malware Scanner
  * Plugin URI:        https://fbsfusion.com/plugins/
  * Description:       Modular WordPress performance optimization and fortress security suite with independent module toggles: Asset & Bloat Optimizer, Database & Autoload Cleaner, HTTP Security Headers, Login Brute-Force Shield, WP Core Hardening, and Deep Malware, DB Snippet Rootkit & Cloaking Scanner.
- * Version:           3.0.6
+ * Version:           3.0.7
  * Author:            Fazle Bari
  * Author URI:        https://fbsfusion.com/
  * License:           GPL v2 or later
@@ -19,7 +19,7 @@
 defined( 'ABSPATH' ) || exit;
 
 // Define plugin constants.
-define( 'FBS_SECURE_OPTIMIZE_VERSION', '3.0.6' );
+define( 'FBS_SECURE_OPTIMIZE_VERSION', '3.0.7' );
 define( 'FBS_SECURE_OPTIMIZE_PLUGIN_FILE', __FILE__ );
 define( 'FBS_SECURE_OPTIMIZE_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'FBS_SECURE_OPTIMIZE_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -39,6 +39,50 @@ final class FBS_Secure_Optimize {
 	 * @var FBS_Secure_Optimize|null
 	 */
 	private static $instance = null;
+
+	/**
+	 * Relative paths of plugin files that were missing or unreadable at boot (e.g. quarantined by a host scanner).
+	 *
+	 * @since 3.0.7
+	 * @var array<int, string>
+	 */
+	private static $unavailable_files = array();
+
+	/**
+	 * Retrieve relative paths of any missing or unreadable plugin files detected at boot.
+	 *
+	 * @since 3.0.7
+	 * @return array<int, string>
+	 */
+	public static function get_unavailable_files() {
+		return self::$unavailable_files;
+	}
+
+	/**
+	 * Safely require a plugin file only if it exists and is readable by PHP.
+	 *
+	 * Prevents fatal activation/runtime crashes when a hosting provider's security
+	 * scanner quarantines a file with restrictive permissions (e.g. chmod 000).
+	 *
+	 * @since 3.0.7
+	 * @param string $rel_path Path relative to FBS_SECURE_OPTIMIZE_PLUGIN_DIR.
+	 * @return bool True if loaded, false if missing or unreadable.
+	 */
+	private function safe_require( $rel_path ) {
+		$rel_path  = ltrim( str_replace( '\\', '/', $rel_path ), '/' );
+		$full_path = FBS_SECURE_OPTIMIZE_PLUGIN_DIR . $rel_path;
+
+		if ( file_exists( $full_path ) && is_readable( $full_path ) ) {
+			require_once $full_path;
+			return true;
+		}
+
+		if ( ! in_array( $rel_path, self::$unavailable_files, true ) ) {
+			self::$unavailable_files[] = $rel_path;
+		}
+
+		return false;
+	}
 
 	/**
 	 * Retrieve singleton instance.
@@ -70,18 +114,18 @@ final class FBS_Secure_Optimize {
 	 * @return void
 	 */
 	private function load_dependencies() {
-		require_once FBS_SECURE_OPTIMIZE_PLUGIN_DIR . 'includes/class-fbs-secure-optimize.php';
+		$this->safe_require( 'includes/class-fbs-secure-optimize.php' );
 
-		require_once FBS_SECURE_OPTIMIZE_PLUGIN_DIR . 'modules/class-fbs-secure-optimize-asset-optimizer.php';
-		require_once FBS_SECURE_OPTIMIZE_PLUGIN_DIR . 'modules/class-fbs-secure-optimize-database-cleanup.php';
-		require_once FBS_SECURE_OPTIMIZE_PLUGIN_DIR . 'modules/class-fbs-secure-optimize-login-security.php';
-		require_once FBS_SECURE_OPTIMIZE_PLUGIN_DIR . 'modules/class-fbs-secure-optimize-security-headers.php';
-		require_once FBS_SECURE_OPTIMIZE_PLUGIN_DIR . 'modules/class-fbs-secure-optimize-hardening.php';
-		require_once FBS_SECURE_OPTIMIZE_PLUGIN_DIR . 'modules/class-fbs-secure-optimize-scanner-forensics.php';
-		require_once FBS_SECURE_OPTIMIZE_PLUGIN_DIR . 'modules/class-fbs-secure-optimize-scanner.php';
+		$this->safe_require( 'modules/class-fbs-secure-optimize-asset-optimizer.php' );
+		$this->safe_require( 'modules/class-fbs-secure-optimize-database-cleanup.php' );
+		$this->safe_require( 'modules/class-fbs-secure-optimize-login-security.php' );
+		$this->safe_require( 'modules/class-fbs-secure-optimize-security-headers.php' );
+		$this->safe_require( 'modules/class-fbs-secure-optimize-hardening.php' );
+		$this->safe_require( 'modules/class-fbs-secure-optimize-scanner-forensics.php' );
+		$this->safe_require( 'modules/class-fbs-secure-optimize-scanner.php' );
 
 		if ( is_admin() ) {
-			require_once FBS_SECURE_OPTIMIZE_PLUGIN_DIR . 'admin/class-fbs-secure-optimize-admin.php';
+			$this->safe_require( 'admin/class-fbs-secure-optimize-admin.php' );
 		}
 	}
 
@@ -93,8 +137,32 @@ final class FBS_Secure_Optimize {
 	 */
 	private function init_hooks() {
 		add_action( 'plugins_loaded', array( $this, 'init_plugin' ), 5 );
+		if ( ! empty( self::$unavailable_files ) ) {
+			add_action( 'admin_notices', array( $this, 'render_unavailable_files_notice' ) );
+		}
 		register_activation_hook( __FILE__, array( $this, 'activate' ) );
 		register_deactivation_hook( __FILE__, array( $this, 'deactivate' ) );
+	}
+
+	/**
+	 * Display a clear administrator notice if any plugin module file is missing or unreadable.
+	 *
+	 * @since 3.0.7
+	 * @return void
+	 */
+	public function render_unavailable_files_notice() {
+		if ( ! current_user_can( 'manage_options' ) || empty( self::$unavailable_files ) ) {
+			return;
+		}
+
+		$file_list = implode( ', ', self::$unavailable_files );
+		printf(
+			'<div class="notice notice-warning"><p><strong>%1$s</strong> %2$s <code>%3$s</code>. %4$s</p></div>',
+			esc_html__( 'FBS Secure Optimize — Module File Unavailable:', 'fbs-secure-optimize' ),
+			esc_html__( 'One or more plugin files could not be read and were safely skipped so your site stays online:', 'fbs-secure-optimize' ),
+			esc_html( $file_list ),
+			esc_html__( 'This usually happens when a hosting provider antivirus scanner (such as SiteGround, Imunify360, or ClamAV) quarantines a file with chmod 000. All other modules remain active; please restore or whitelist the file(s) in your host security panel or reinstall the latest version of FBS Secure Optimize.', 'fbs-secure-optimize' )
+		);
 	}
 
 	/**
@@ -104,6 +172,10 @@ final class FBS_Secure_Optimize {
 	 * @return void
 	 */
 	public function init_plugin() {
+		if ( ! class_exists( 'FBS_Secure_Optimize_Controller' ) ) {
+			return;
+		}
+
 		FBS_Secure_Optimize_Controller::get_instance();
 
 		/**
@@ -175,6 +247,10 @@ final class FBS_Secure_Optimize {
 	 * @return void
 	 */
 	private function ensure_default_options() {
+		if ( ! class_exists( 'FBS_Secure_Optimize_Controller' ) ) {
+			return;
+		}
+
 		$defaults = FBS_Secure_Optimize_Controller::get_default_settings();
 		$existing = get_option( 'fbsseop_settings', false );
 

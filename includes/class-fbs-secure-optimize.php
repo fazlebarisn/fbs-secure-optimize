@@ -193,7 +193,7 @@ class FBS_Secure_Optimize_Controller {
 			)
 		);
 
-		if ( self::is_module_enabled( 'malware_scanner' ) ) {
+		if ( self::is_module_enabled( 'malware_scanner' ) && class_exists( 'FBS_Secure_Optimize_Scanner' ) ) {
 			$wp_admin_bar->add_node(
 				array(
 					'id'     => 'fbsseop-toolbar-scanner',
@@ -399,27 +399,27 @@ class FBS_Secure_Optimize_Controller {
 	 * @return void
 	 */
 	private function load_modules() {
-		if ( self::is_module_enabled( 'asset_optimizer' ) ) {
+		if ( self::is_module_enabled( 'asset_optimizer' ) && class_exists( 'FBS_Secure_Optimize_Asset_Optimizer' ) ) {
 			$this->modules['asset_optimizer'] = FBS_Secure_Optimize_Asset_Optimizer::get_instance();
 		}
 
-		if ( self::is_module_enabled( 'database_cleanup' ) ) {
+		if ( self::is_module_enabled( 'database_cleanup' ) && class_exists( 'FBS_Secure_Optimize_Database_Cleanup' ) ) {
 			$this->modules['database_cleanup'] = FBS_Secure_Optimize_Database_Cleanup::get_instance();
 		}
 
-		if ( self::is_module_enabled( 'login_security' ) ) {
+		if ( self::is_module_enabled( 'login_security' ) && class_exists( 'FBS_Secure_Optimize_Login_Security' ) ) {
 			$this->modules['login_security'] = FBS_Secure_Optimize_Login_Security::get_instance();
 		}
 
-		if ( self::is_module_enabled( 'security_headers' ) ) {
+		if ( self::is_module_enabled( 'security_headers' ) && class_exists( 'FBS_Secure_Optimize_Security_Headers' ) ) {
 			$this->modules['security_headers'] = FBS_Secure_Optimize_Security_Headers::get_instance();
 		}
 
-		if ( self::is_module_enabled( 'wp_hardening' ) ) {
+		if ( self::is_module_enabled( 'wp_hardening' ) && class_exists( 'FBS_Secure_Optimize_Hardening' ) ) {
 			$this->modules['wp_hardening'] = FBS_Secure_Optimize_Hardening::get_instance();
 		}
 
-		if ( self::is_module_enabled( 'malware_scanner' ) ) {
+		if ( self::is_module_enabled( 'malware_scanner' ) && class_exists( 'FBS_Secure_Optimize_Scanner' ) ) {
 			$this->modules['malware_scanner'] = FBS_Secure_Optimize_Scanner::get_instance();
 		}
 	}

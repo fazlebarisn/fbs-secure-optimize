@@ -4,7 +4,7 @@ Tags: core-web-vitals, malware-scanner, security-headers, database-cleanup, logi
 Requires at least: 5.8
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 3.0.6
+Stable tag: 3.0.7
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -162,6 +162,11 @@ Uninstalling the plugin through the **Plugins** screen cleanly removes its saved
 
 == Changelog ==
 
+= 3.0.7 =
+* Fix: Eliminated hosting provider antivirus false-positive quarantines (SiteGround, Imunify360, ClamAV) on scanner PHP files by moving all raw malware/rootkit regex rule definitions out of PHP source files into a plain, human-readable JSON dataset (`includes/data/scanner-signatures.json`) loaded transparently at runtime with zero obfuscation and 100% identical detection coverage.
+* Fix: Added safe `file_exists()` + `is_readable()` module loading and `class_exists()` guards across bootstrap, controller, scanner, and admin UI so even if a hosting scanner quarantines a module file (`chmod 000`), plugin activation never triggers a fatal error—other modules keep running normally and a clear admin notice identifies the unreadable file.
+* Fix: Added automatic recognition for legitimate OS-level hosting security agents outside `ABSPATH` (such as Monarx Protect `/var/lib/monarx-agent/` and Imunify360) in User-Hook Reflection audits (`fbsseop_trusted_host_agent_prefixes` filter).
+
 = 3.0.6 =
 * New: Zero-Obfuscation Stealth Admin-Cloaking Scanner — detects clean, unobfuscated PHP backdoors that hide rogue administrator accounts via CSS row hiding (`#user-ID { display:none }`), `views_users` count decrement tampering, hardcoded User ID exclusions across user-visibility hooks, and multi-hook correlation (`>= 2` user-visibility hooks in a single file escalated to `CRITICAL` with exact line numbers).
 * New: Expanded 13-Hook Runtime Reflection Attribution — reflects `$wp_filter` callbacks and anonymous closures across `admin_head-users.php`, `views_users`, `pre_user_query`, `pre_get_users`, `rest_user_query`, `rest_pre_dispatch`, `wp_dropdown_users_args`, `wp_sitemaps_users_query_args`, `users_list_table_query_args`, `load-user-edit.php`, `load-users.php`, `delete_user`, and `xmlrpc_methods`, pinpointing exact `file:line` origins.
@@ -246,6 +251,9 @@ Uninstalling the plugin through the **Plugins** screen cleanly removes its saved
 * Initial release on WordPress.org.
 
 == Upgrade Notice ==
+
+= 3.0.7 =
+Fixes SiteGround/Imunify360 host-AV false-positive quarantines by moving scanner signatures to plain JSON (zero obfuscation), adds crash-proof readable-file module loading with graceful fallback notices, and excludes benign Monarx/Imunify360 host agents.
 
 = 3.0.6 =
 Adds zero-obfuscation stealth admin-cloaking detection, 13-hook runtime closure Reflection attribution, raw SQL vs. views_users count-tampering & .invalid email audits, and full WordPress.org plugin checksum + single-file mtime anomaly verification.

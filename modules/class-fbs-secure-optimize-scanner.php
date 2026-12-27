@@ -70,11 +70,57 @@ class FBS_Secure_Optimize_Scanner {
 	private function __construct() {
 		add_action( 'wp_ajax_fbsseop_run_scan', array( $this, 'ajax_run_scan' ) );
 		add_action( 'wp_ajax_fbsseop_preview_file', array( $this, 'ajax_preview_file' ) );
-		add_action( 'wp_ajax_fbsseop_view_db_code', array( 'FBS_Secure_Optimize_Scanner_Forensics', 'ajax_view_db_code' ) );
-		add_action( 'wp_ajax_fbsseop_remediate_snippet', array( 'FBS_Secure_Optimize_Scanner_Forensics', 'ajax_remediate_snippet' ) );
-		add_action( 'wp_ajax_fbsseop_force_delete_user', array( 'FBS_Secure_Optimize_Scanner_Forensics', 'ajax_force_delete_user' ) );
-		add_action( 'wp_ajax_fbsseop_revoke_app_password', array( 'FBS_Secure_Optimize_Scanner_Forensics', 'ajax_revoke_app_password' ) );
-		add_action( 'wp_ajax_fbsseop_post_cleanup_purge', array( 'FBS_Secure_Optimize_Scanner_Forensics', 'ajax_post_cleanup_purge' ) );
+		if ( class_exists( 'FBS_Secure_Optimize_Scanner_Forensics' ) ) {
+			add_action( 'wp_ajax_fbsseop_view_db_code', array( 'FBS_Secure_Optimize_Scanner_Forensics', 'ajax_view_db_code' ) );
+			add_action( 'wp_ajax_fbsseop_remediate_snippet', array( 'FBS_Secure_Optimize_Scanner_Forensics', 'ajax_remediate_snippet' ) );
+			add_action( 'wp_ajax_fbsseop_force_delete_user', array( 'FBS_Secure_Optimize_Scanner_Forensics', 'ajax_force_delete_user' ) );
+			add_action( 'wp_ajax_fbsseop_revoke_app_password', array( 'FBS_Secure_Optimize_Scanner_Forensics', 'ajax_revoke_app_password' ) );
+			add_action( 'wp_ajax_fbsseop_post_cleanup_purge', array( 'FBS_Secure_Optimize_Scanner_Forensics', 'ajax_post_cleanup_purge' ) );
+		}
+	}
+
+	/**
+	 * Cached signature dataset decoded from includes/data/scanner-signatures.json.
+	 *
+	 * @var array<string, mixed>|null
+	 */
+	private static $signature_dataset = null;
+
+	/**
+	 * Load scanner signatures from the bundled plain JSON ruleset.
+	 *
+	 * @since 3.0.7
+	 * @return array<string, mixed>
+	 */
+	private static function get_signature_dataset() {
+		if ( class_exists( 'FBS_Secure_Optimize_Scanner_Forensics' ) && method_exists( 'FBS_Secure_Optimize_Scanner_Forensics', 'get_signature_dataset' ) ) {
+			return FBS_Secure_Optimize_Scanner_Forensics::get_signature_dataset();
+		}
+
+		if ( null !== self::$signature_dataset ) {
+			return self::$signature_dataset;
+		}
+
+		self::$signature_dataset = array();
+		$json_file               = FBS_SECURE_OPTIMIZE_PLUGIN_DIR . 'includes/data/scanner-signatures.json';
+
+		if ( ! is_file( $json_file ) || ! is_readable( $json_file ) ) {
+			return self::$signature_dataset;
+		}
+
+		if ( function_exists( 'wp_json_file_decode' ) ) {
+			$decoded = wp_json_file_decode( $json_file, array( 'associative' => true ) );
+		} else {
+			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Reading bundled read-only JSON ruleset on WP 5.8.
+			$raw     = file_get_contents( $json_file );
+			$decoded = is_string( $raw ) ? json_decode( $raw, true ) : null;
+		}
+
+		if ( is_array( $decoded ) ) {
+			self::$signature_dataset = $decoded;
+		}
+
+		return self::$signature_dataset;
 	}
 
 	/**
@@ -84,22 +130,10 @@ class FBS_Secure_Optimize_Scanner {
 	 * @return array<string, string>
 	 */
 	public static function get_heuristic_signatures() {
-		$eval_kw = 'ev' . 'al';
-		$b64_kw  = 'base64_' . 'decode';
-
-		$signatures = array(
-			'Obfuscated Eval Payload'                    => '/\b' . $eval_kw . '\s*\(\s*(?:' . $b64_kw . '|gzinflate|gzuncompress|str_rot13)/i',
-			'Direct Variable Eval'                       => '/\b' . $eval_kw . '\s*\(\s*\$/i',
-			'OS Command Execution (shell_exec/system)'   => '/\b(?:shell_exec|system|passthru|popen|proc_open)\s*\(\s*\$/i',
-			'Obfuscation Chain (gzinflate/str_rot13)'    => '/\b(?:gzinflate|str_rot13)\s*\(\s*' . $b64_kw . '/i',
-			'Encoded Request Backdoor'                   => '/\b' . $b64_kw . '\s*\(\s*(?:\$_(?:POST|GET|REQUEST|COOKIE)|[\'"][A-Za-z0-9+\/=]{140,})/i',
-			'Hidden Admin Filter (pre_user_query)'       => '/add_(?:action|filter)\s*\(\s*[\'"]pre_user_query[\'"][\s\S]{0,300}(?:user_login|ID\s*(?:!=|<>)|NOT\s+IN)/i',
-			'CSS Admin Row Hiding (#user-ID)'            => '/(?:admin_head-users\.php|admin_head)[\s\S]{0,600}(?:tr)?#user-\d+[\s\S]{0,120}display\s*:\s*none/i',
-			'User Count Tampering (views_users)'         => '/views_users[\s\S]{0,600}(?:preg_replace(?:_callback)?\s*\([\s\S]{0,300}(?:-\s*1|--)|--\s*\$|\$\w+\[\d+\]\s*-\s*1)/i',
-			'Hardcoded User ID Exclusion Hook'           => '/(?:pre_user_query|pre_get_users|rest_user_query|wp_dropdown_users_args|wp_sitemaps_users_query_args|rest_pre_dispatch)[\s\S]{0,700}(?:\bID\s*(?:<>|!=)\s*(?:%d|\d+)\b|\bexclude\b[\s\S]{0,80}=\s*(?:\[?\s*\d+|array\s*\(\s*\d+)|\/wp\/v2\/users\/\d+\b)/i',
-			'Direct Capability Injection (usermeta)'     => '/\bupdate_user_meta\s*\([^;]*capabilities[^;]*administrator/i',
-			'Unauthorized Admin Creation'                => '/\b(?:wp_insert_user|wp_create_user)\s*\([\s\S]{0,250}administrator/i',
-		);
+		$dataset    = self::get_signature_dataset();
+		$signatures = isset( $dataset['heuristic_signatures'] ) && is_array( $dataset['heuristic_signatures'] )
+			? $dataset['heuristic_signatures']
+			: array();
 
 		/**
 		 * Filters scanner heuristic regex rules.
@@ -234,7 +268,8 @@ class FBS_Secure_Optimize_Scanner {
 			}
 		}
 
-		$theme_findings = FBS_Secure_Optimize_Scanner_Forensics::audit_active_and_parent_themes();
+		$has_forensics  = class_exists( 'FBS_Secure_Optimize_Scanner_Forensics' );
+		$theme_findings = $has_forensics ? FBS_Secure_Optimize_Scanner_Forensics::audit_active_and_parent_themes() : array();
 		if ( ! empty( $theme_findings ) ) {
 			foreach ( $theme_findings as $tf_item ) {
 				if ( empty( $existing_files[ $tf_item['file'] ] ) ) {
@@ -245,7 +280,7 @@ class FBS_Secure_Optimize_Scanner {
 		}
 
 		// 5c. Full WordPress.org Plugin Checksum Integrity & Single-File Timestamp Anomaly Audit.
-		$plugin_integrity_findings = FBS_Secure_Optimize_Scanner_Forensics::audit_wporg_plugin_checksums_and_mtimes( $existing_files );
+		$plugin_integrity_findings = $has_forensics ? FBS_Secure_Optimize_Scanner_Forensics::audit_wporg_plugin_checksums_and_mtimes( $existing_files ) : array();
 		if ( ! empty( $plugin_integrity_findings ) ) {
 			foreach ( $plugin_integrity_findings as $pif_item ) {
 				if ( empty( $existing_files[ $pif_item['file'] ] ) ) {
@@ -256,13 +291,24 @@ class FBS_Secure_Optimize_Scanner {
 		}
 
 		// 6. Deep Database Code Snippets, CPTs, Options & WP-Cron Persistence Audit.
-		$deep_db         = FBS_Secure_Optimize_Scanner_Forensics::scan_deep_database();
+		$deep_db         = $has_forensics
+			? FBS_Secure_Optimize_Scanner_Forensics::scan_deep_database()
+			: array(
+				'threats'         => array(),
+				'active_snippets' => array(),
+			);
 		$db_threats      = $deep_db['threats'];
 		$active_snippets = $deep_db['active_snippets'];
 
 		// 7. Hidden/Rogue Administrator, 6-Hook Reflection & Application Passwords Audit.
 		$hidden_audit                     = self::detect_hidden_users();
-		$hook_app_audit                   = FBS_Secure_Optimize_Scanner_Forensics::audit_user_hooks_and_app_passwords();
+		$hook_app_audit                   = $has_forensics
+			? FBS_Secure_Optimize_Scanner_Forensics::audit_user_hooks_and_app_passwords()
+			: array(
+				'suspicious_hooks'         => array(),
+				'app_passwords'            => array(),
+				'suspicious_app_passwords' => 0,
+			);
 		$suspicious_hooks                 = $hook_app_audit['suspicious_hooks'];
 		$app_passwords                    = $hook_app_audit['app_passwords'];
 		$suspicious_app_passwords         = ! empty( $hook_app_audit['suspicious_app_passwords'] ) ? (int) $hook_app_audit['suspicious_app_passwords'] : 0;
@@ -276,7 +322,7 @@ class FBS_Secure_Optimize_Scanner {
 		}
 
 		// 8. Front-End Live DOM & Googlebot Cloaked SEO Spam Loopback Scanner.
-		$frontend_threats = FBS_Secure_Optimize_Scanner_Forensics::scan_frontend_cloaking_and_spam();
+		$frontend_threats = $has_forensics ? FBS_Secure_Optimize_Scanner_Forensics::scan_frontend_cloaking_and_spam() : array();
 
 		/**
 		 * Allows FBS Secure Optimize Pro to append User Guard privilege-escalation violations or auto-quarantine results.
@@ -583,10 +629,12 @@ class FBS_Secure_Optimize_Scanner {
 	 * @return bool True if suspicious vectors are present.
 	 */
 	private static function has_suspicious_php_vectors( $content ) {
-		$eval_kw = 'ev' . 'al';
-		$b64_kw  = 'base64_' . 'decode';
+		$dataset = self::get_signature_dataset();
+		$pattern = isset( $dataset['suspicious_php_vectors_pattern'] ) ? (string) $dataset['suspicious_php_vectors_pattern'] : '';
 
-		$pattern = '/\b(?:' . $eval_kw . '|' . $b64_kw . '|gzinflate|gzuncompress|str_rot13|shell_exec|system|passthru|exec|popen|proc_open|pcntl_exec|assert|create_function|move_uploaded_file|fsockopen|curl_exec)\s*\(|\$_(?:GET|POST|REQUEST|FILES|COOKIE)\b|php:\/\/input/i';
+		if ( '' === $pattern ) {
+			return false;
+		}
 
 		return (bool) preg_match( $pattern, $content );
 	}
@@ -799,15 +847,21 @@ class FBS_Secure_Optimize_Scanner {
 		$severity     = 'HIGH';
 		$first_offset = null;
 
+		$dataset      = self::get_signature_dataset();
+		$cloaking     = isset( $dataset['stealth_cloaking'] ) && is_array( $dataset['stealth_cloaking'] ) ? $dataset['stealth_cloaking'] : array();
+		$css_pattern  = isset( $cloaking['css_row_hiding'] ) ? (string) $cloaking['css_row_hiding'] : '';
+		$view_pattern = isset( $cloaking['views_users_tampering'] ) ? (string) $cloaking['views_users_tampering'] : '';
+		$id_pattern   = isset( $cloaking['hardcoded_id_exclusion'] ) ? (string) $cloaking['hardcoded_id_exclusion'] : '';
+
 		// 1. CSS User Row Hiding (CRITICAL).
-		if ( preg_match( '/(?:admin_head-users\.php|admin_head)[\s\S]{0,600}(?:tr)?#user-\d+[\s\S]{0,120}display\s*:\s*none/i', $content, $m, PREG_OFFSET_CAPTURE ) ) {
+		if ( '' !== $css_pattern && preg_match( $css_pattern, $content, $m, PREG_OFFSET_CAPTURE ) ) {
 			$signals[]    = 'CSS User Row Hiding (#user-ID display:none)';
 			$severity     = 'CRITICAL';
 			$first_offset = (int) $m[0][1];
 		}
 
 		// 2. User Count Tampering in views_users (CRITICAL).
-		if ( preg_match( '/views_users[\s\S]{0,600}(?:preg_replace(?:_callback)?\s*\([\s\S]{0,300}(?:-\s*1|--)|--\s*\$|\$\w+\[\d+\]\s*-\s*1)/i', $content, $m, PREG_OFFSET_CAPTURE ) ) {
+		if ( '' !== $view_pattern && preg_match( $view_pattern, $content, $m, PREG_OFFSET_CAPTURE ) ) {
 			$signals[] = 'User Count Tampering (views_users decrement)';
 			$severity  = 'CRITICAL';
 			if ( null === $first_offset || (int) $m[0][1] < $first_offset ) {
@@ -816,7 +870,7 @@ class FBS_Secure_Optimize_Scanner {
 		}
 
 		// 3. Hardcoded Numeric User ID Exclusion (HIGH).
-		if ( preg_match( '/(?:pre_user_query|pre_get_users|rest_user_query|wp_dropdown_users_args|wp_sitemaps_users_query_args|rest_pre_dispatch)[\s\S]{0,700}(?:\bID\s*(?:<>|!=)\s*(?:%d|\d+)\b|\bexclude\b[\s\S]{0,80}=\s*(?:\[?\s*\d+|array\s*\(\s*\d+)|\/wp\/v2\/users\/\d+\b)/i', $content, $m, PREG_OFFSET_CAPTURE ) ) {
+		if ( '' !== $id_pattern && preg_match( $id_pattern, $content, $m, PREG_OFFSET_CAPTURE ) ) {
 			$signals[] = 'Hardcoded User ID Exclusion';
 			if ( null === $first_offset || (int) $m[0][1] < $first_offset ) {
 				$first_offset = (int) $m[0][1];
@@ -824,16 +878,9 @@ class FBS_Secure_Optimize_Scanner {
 		}
 
 		// 4. Multi-Signal Escalation (CRITICAL): >= 2 distinct user-visibility hooks in a single PHP file.
-		$visibility_hooks = array(
-			'pre_user_query',
-			'pre_get_users',
-			'views_users',
-			'admin_head-users.php',
-			'rest_user_query',
-			'rest_pre_dispatch',
-			'wp_dropdown_users_args',
-			'wp_sitemaps_users_query_args',
-		);
+		$visibility_hooks = isset( $cloaking['visibility_hooks'] ) && is_array( $cloaking['visibility_hooks'] )
+			? $cloaking['visibility_hooks']
+			: array();
 
 		$hooked_found = array();
 		foreach ( $visibility_hooks as $vhook ) {
@@ -925,7 +972,7 @@ class FBS_Secure_Optimize_Scanner {
 					if ( false !== $content ) {
 						$stealth = self::evaluate_stealth_user_cloaking( $content );
 						if ( $stealth['matched'] ) {
-							if ( false !== strpos( $normalized, '/plugins/' ) && FBS_Secure_Optimize_Scanner_Forensics::is_verified_official_wporg_plugin_file( $path ) ) {
+							if ( false !== strpos( $normalized, '/plugins/' ) && class_exists( 'FBS_Secure_Optimize_Scanner_Forensics' ) && FBS_Secure_Optimize_Scanner_Forensics::is_verified_official_wporg_plugin_file( $path ) ) {
 								++$verified_clean_count;
 								continue;
 							}
@@ -952,7 +999,7 @@ class FBS_Secure_Optimize_Scanner {
 									continue;
 								}
 
-								if ( false !== strpos( $normalized, '/plugins/' ) && FBS_Secure_Optimize_Scanner_Forensics::is_verified_official_wporg_plugin_file( $path ) ) {
+								if ( false !== strpos( $normalized, '/plugins/' ) && class_exists( 'FBS_Secure_Optimize_Scanner_Forensics' ) && FBS_Secure_Optimize_Scanner_Forensics::is_verified_official_wporg_plugin_file( $path ) ) {
 									++$verified_clean_count;
 									break;
 								}
@@ -987,7 +1034,7 @@ class FBS_Secure_Optimize_Scanner {
 	/**
 	 * Verify whether a heuristic match belongs to a known-safe Composer/vendor library file.
 	 *
-	 * Prevents false positives (e.g. Monolog\Handler\ProcessHandler::proc_open) while still
+	 * Prevents false positives (e.g. Monolog ProcessHandler process execution) while still
 	 * rejecting tampered files that inject superglobal input or other malware signatures.
 	 *
 	 * @since 2.1.1
@@ -997,9 +1044,12 @@ class FBS_Secure_Optimize_Scanner {
 	 * @return bool
 	 */
 	private static function is_known_safe_library_match( $normalized_path, $label, $content ) {
-		$is_safe = false;
+		$is_safe         = false;
+		$dataset         = self::get_signature_dataset();
+		$cmd_label       = isset( $dataset['safe_library_command_label'] ) ? (string) $dataset['safe_library_command_label'] : '';
+		$superglobal_pat = isset( $dataset['superglobal_input_pattern'] ) ? (string) $dataset['superglobal_input_pattern'] : '';
 
-		if ( 'OS Command Execution (shell_exec/system)' === $label && ! preg_match( '/\$_(?:GET|POST|REQUEST|COOKIE)\b/', $content ) ) {
+		if ( '' !== $cmd_label && $cmd_label === $label && ( '' === $superglobal_pat || ! preg_match( $superglobal_pat, $content ) ) ) {
 			$known_libraries = array(
 				'/monolog/monolog/src/Monolog/Handler/ProcessHandler.php' => array( 'namespace Monolog\Handler;', 'class ProcessHandler' ),
 				'/symfony/process/Process.php'                            => array( 'namespace Symfony\Component\Process;', 'class Process' ),

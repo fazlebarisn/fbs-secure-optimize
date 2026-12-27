@@ -1,0 +1,130 @@
+{
+  "schema_version": 1,
+  "heuristic_signatures": {
+    "Obfuscated Eval Payload": "/\\beval\\s*\\(\\s*(?:base64_decode|gzinflate|gzuncompress|str_rot13)/i",
+    "Direct Variable Eval": "/\\beval\\s*\\(\\s*\\$/i",
+    "OS Command Execution (shell_exec/system)": "/\\b(?:shell_exec|system|passthru|popen|proc_open)\\s*\\(\\s*\\$/i",
+    "Obfuscation Chain (gzinflate/str_rot13)": "/\\b(?:gzinflate|str_rot13)\\s*\\(\\s*base64_decode/i",
+    "Encoded Request Backdoor": "/\\bbase64_decode\\s*\\(\\s*(?:\\$_(?:POST|GET|REQUEST|COOKIE)|['\"][A-Za-z0-9+\\/=]{140,})/i",
+    "Hidden Admin Filter (pre_user_query)": "/add_(?:action|filter)\\s*\\(\\s*['\"]pre_user_query['\"][\\s\\S]{0,300}(?:user_login|ID\\s*(?:!=|<>)|NOT\\s+IN)/i",
+    "CSS Admin Row Hiding (#user-ID)": "/(?:admin_head-users\\.php|admin_head)[\\s\\S]{0,600}(?:tr)?#user-\\d+[\\s\\S]{0,120}display\\s*:\\s*none/i",
+    "User Count Tampering (views_users)": "/views_users[\\s\\S]{0,600}(?:preg_replace(?:_callback)?\\s*\\([\\s\\S]{0,300}(?:-\\s*1|--)|--\\s*\\$|\\$\\w+\\[\\d+\\]\\s*-\\s*1)/i",
+    "Hardcoded User ID Exclusion Hook": "/(?:pre_user_query|pre_get_users|rest_user_query|wp_dropdown_users_args|wp_sitemaps_users_query_args|rest_pre_dispatch)[\\s\\S]{0,700}(?:\\bID\\s*(?:<>|!=)\\s*(?:%d|\\d+)\\b|\\bexclude\\b[\\s\\S]{0,80}=\\s*(?:\\[?\\s*\\d+|array\\s*\\(\\s*\\d+)|\\/wp\\/v2\\/users\\/\\d+\\b)/i",
+    "Direct Capability Injection (usermeta)": "/\\bupdate_user_meta\\s*\\([^;]*capabilities[^;]*administrator/i",
+    "Unauthorized Admin Creation": "/\\b(?:wp_insert_user|wp_create_user)\\s*\\([\\s\\S]{0,250}administrator/i"
+  },
+  "suspicious_php_vectors_pattern": "/\\b(?:eval|base64_decode|gzinflate|gzuncompress|str_rot13|shell_exec|system|passthru|exec|popen|proc_open|pcntl_exec|assert|create_function|move_uploaded_file|fsockopen|curl_exec)\\s*\\(|\\$_(?:GET|POST|REQUEST|FILES|COOKIE)\\b|php:\\/\\/input/i",
+  "superglobal_input_pattern": "/\\$_(?:GET|POST|REQUEST|COOKIE)\\b/",
+  "safe_library_command_label": "OS Command Execution (shell_exec/system)",
+  "stealth_cloaking": {
+    "css_row_hiding": "/(?:admin_head-users\\.php|admin_head)[\\s\\S]{0,600}(?:tr)?#user-\\d+[\\s\\S]{0,120}display\\s*:\\s*none/i",
+    "views_users_tampering": "/views_users[\\s\\S]{0,600}(?:preg_replace(?:_callback)?\\s*\\([\\s\\S]{0,300}(?:-\\s*1|--)|--\\s*\\$|\\$\\w+\\[\\d+\\]\\s*-\\s*1)/i",
+    "hardcoded_id_exclusion": "/(?:pre_user_query|pre_get_users|rest_user_query|wp_dropdown_users_args|wp_sitemaps_users_query_args|rest_pre_dispatch)[\\s\\S]{0,700}(?:\\bID\\s*(?:<>|!=)\\s*(?:%d|\\d+)\\b|\\bexclude\\b[\\s\\S]{0,80}=\\s*(?:\\[?\\s*\\d+|array\\s*\\(\\s*\\d+)|\\/wp\\/v2\\/users\\/\\d+\\b)/i",
+    "visibility_hooks": [
+      "pre_user_query",
+      "pre_get_users",
+      "views_users",
+      "admin_head-users.php",
+      "rest_user_query",
+      "rest_pre_dispatch",
+      "wp_dropdown_users_args",
+      "wp_sitemaps_users_query_args"
+    ]
+  },
+  "database_code_signatures": {
+    "Rogue User Creation / Role Escalation": {
+      "severity": "CRITICAL",
+      "target": "php_tokens_only",
+      "regex": "/\\b(?:wp_create_user|wp_insert_user|wp_update_user|set_role|add_role|add_cap)\\s*\\(/i"
+    },
+    "Hidden Admin / User Table Cloaking Hook": {
+      "severity": "CRITICAL",
+      "target": "raw_no_comments",
+      "regex": "/\\b(?:pre_user_query|views_users|users_list_table_query_args|load-user-edit\\.php|load-users\\.php)\\b/i"
+    },
+    "Self-Hiding Admin UI Rootkit": {
+      "severity": "CRITICAL",
+      "target": "raw_no_comments",
+      "regex": "/(?:admin_footer|admin_head)[\\s\\S]{0,600}(?:snippets_unhide|#snippet-|\\.wp-list-table|tr\\[data-id|display\\s*:\\s*none)/i"
+    },
+    "Off-Screen / Hidden SEO Spam Link": {
+      "severity": "CRITICAL",
+      "target": "raw_no_comments",
+      "regex": "/(?:(?:left|top|right|text-indent)\\s*:\\s*-\\d{3,}px|font-size\\s*:\\s*0(?:px)?\\b|opacity\\s*:\\s*0(?:\\.0+)?\\s*(?:;|!|\"|'))[\\s\\S]{0,800}<a\\s+[^>]*href\\s*=\\s*['\"]https?:\\/\\//i"
+    },
+    "Hidden Gambling / Pharma SEO Spam": {
+      "severity": "CRITICAL",
+      "target": "raw_no_comments",
+      "regex": "/(?:display\\s*:\\s*none|visibility\\s*:\\s*hidden|-\\d{3,}px)[\\s\\S]{0,800}\\b(?:pokies|casino|sportsbook|betting|jackpot|roulette|viagra|cialis|levitra|payday\\s+loan)\\b/i"
+    },
+    "Obfuscated Eval / Payload Execution": {
+      "severity": "CRITICAL",
+      "target": "php_tokens_only",
+      "regex": "/\\b(?:eval|gzinflate|gzuncompress|str_rot13|shell_exec|system|passthru|popen|proc_open|assert|create_function)\\s*\\(/i"
+    },
+    "Encoded Request / Large Base64 Backdoor": {
+      "severity": "CRITICAL",
+      "target": "php_no_comments",
+      "regex": "/\\bbase64_decode\\s*\\(\\s*(?:\\$_(?:POST|GET|REQUEST|COOKIE)|['\"][A-Za-z0-9+\\/=]{140,})/i"
+    },
+    "JavaScript String.fromCharCode Obfuscation": {
+      "severity": "HIGH",
+      "target": "raw_no_comments",
+      "regex": "/String\\.fromCharCode\\s*\\(\\s*(?:\\d+\\s*,\\s*){4,}/i"
+    },
+    "Arbitrary File Write / Remote Code Fetch": {
+      "severity": "HIGH",
+      "target": "php_no_comments",
+      "regex": "/\\bmove_uploaded_file\\s*\\(|\\bfile_put_contents\\s*\\([^;]{0,250}(?:\\.php|\\.phtml|\\.phar|\\.htaccess|\\$_(?:GET|POST|REQUEST|COOKIE|FILES)|php:\\/\\/input|base64_decode)|(?:wp_remote_get|curl_exec|file_get_contents)\\s*\\([^)]*https?:\\/\\/[^)]*\\.(?:txt|php|bin|dat)/i"
+    }
+  },
+  "post_html_injection_rules": {
+    "Injected Obfuscated <script> Payload": {
+      "severity": "CRITICAL",
+      "regex": "/<script\\b[^>]*>[\\s\\S]*?(?:\\beval\\s*\\(|\\batob\\s*\\(|String\\.fromCharCode\\s*\\(|document\\.write\\s*\\(\\s*unescape|(?:\\\\\\\\x[0-9a-f]{2}){4,})[\\s\\S]*?<\\/script>/i"
+    },
+    "Malicious Inline JS Event Handler": {
+      "severity": "HIGH",
+      "regex": "/<[a-z0-9]+\\b[^>]*\\bon(?:error|load|mouseover|focus)\\s*=\\s*(['\"])[^'\"]*(?:\\beval\\s*\\(|\\batob\\s*\\(|fromCharCode|fetch\\s*\\(\\s*['\"]https?:\\/\\/)/i"
+    },
+    "Off-Screen Hidden SEO Spam Link": {
+      "severity": "CRITICAL",
+      "regex": "/<([a-z0-9]+)\\b[^>]*\\bstyle\\s*=\\s*(['\"])[^'\"]*(?:(?:left|top|right|text-indent)\\s*:\\s*-\\d{3,}px|font-size\\s*:\\s*0(?:px)?\\b|opacity\\s*:\\s*0(?:\\.0+)?\\s*(?:;|!|$))[^'\"]*\\2[^>]*>[\\s\\S]{0,1200}<a\\s+[^>]*href\\s*=\\s*['\"]https?:\\/\\//i"
+    },
+    "Hidden Gambling / Pharma SEO Spam Block": {
+      "severity": "CRITICAL",
+      "regex": "/<([a-z0-9]+)\\b[^>]*\\bstyle\\s*=\\s*(['\"])[^'\"]*(?:display\\s*:\\s*none|visibility\\s*:\\s*hidden|-\\d{3,}px)[^'\"]*\\2[^>]*>[\\s\\S]{0,1200}<a\\s+[^>]*href\\s*=\\s*['\"]https?:\\/\\/[\\s\\S]{0,600}\\b(?:pokies|casino|sportsbook|betting|jackpot|roulette|viagra|cialis|levitra|payday\\s+loan)\\b/i"
+    }
+  },
+  "db_posts_like_patterns": [
+    "-9999px",
+    "<script",
+    "fromCharCode",
+    "onerror=",
+    "font-size:0",
+    "font-size: 0"
+  ],
+  "db_options_like_patterns": [
+    "pre_user_query",
+    "views_users",
+    "eval(base64",
+    "eval(gzinflate",
+    "-9999px",
+    "wp_create_user"
+  ],
+  "cron_dangerous_functions": [
+    "eval",
+    "assert",
+    "system",
+    "shell_exec",
+    "passthru",
+    "exec",
+    "popen",
+    "proc_open",
+    "base64_decode",
+    "create_function"
+  ],
+  "eval_code_marker": "eval()'d code",
+  "user_hook_obfuscation_pattern": "/\\b(?:eval|base64_decode|gzinflate|str_rot13|wp_create_user|wp_insert_user)\\s*\\(/i",
+  "frontend_spam_keywords_pattern": "/\\b(?:pokies|casino|sportsbook|betting|jackpot|roulette|slot\\s+games|viagra|cialis|levitra|payday\\s+loan)\\b/i"
+}

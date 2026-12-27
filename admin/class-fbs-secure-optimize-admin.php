@@ -458,6 +458,10 @@ class FBS_Secure_Optimize_Admin {
 			wp_send_json_error( array( 'message' => __( 'Permission denied.', 'fbs-secure-optimize' ) ) );
 		}
 
+		if ( ! class_exists( 'FBS_Secure_Optimize_Database_Cleanup' ) ) {
+			wp_send_json_error( array( 'message' => __( 'Database Cleanup module is currently unavailable.', 'fbs-secure-optimize' ) ) );
+		}
+
 		$cleaner = FBS_Secure_Optimize_Database_Cleanup::get_instance();
 		$results = $cleaner->perform_cleanup();
 		$stats   = FBS_Secure_Optimize_Controller::get_stats();
@@ -517,7 +521,7 @@ class FBS_Secure_Optimize_Admin {
 		$is_pro       = FBS_Secure_Optimize_Controller::is_pro_active();
 		$active_mods  = array_sum( array_map( 'intval', $settings['modules'] ) );
 		$total_mods   = count( $settings['modules'] );
-		$uploads_safe = FBS_Secure_Optimize_Hardening::is_uploads_protected();
+		$uploads_safe = class_exists( 'FBS_Secure_Optimize_Hardening' ) ? FBS_Secure_Optimize_Hardening::is_uploads_protected() : false;
 		$last_scan    = get_option( 'fbsseop_last_scan_summary', array() );
 		?>
 		<div class="wrap fbsseop-wrap">
@@ -1087,8 +1091,8 @@ class FBS_Secure_Optimize_Admin {
 		$headers       = $settings['security_headers'];
 		$login         = $settings['login_security'];
 		$harden        = $settings['wp_hardening'];
-		$risky_plugins = FBS_Secure_Optimize_Hardening::get_active_high_risk_plugins();
-		$recent_fails  = FBS_Secure_Optimize_Login_Security::get_recent_failed_attempts( 8 );
+		$risky_plugins = class_exists( 'FBS_Secure_Optimize_Hardening' ) ? FBS_Secure_Optimize_Hardening::get_active_high_risk_plugins() : array();
+		$recent_fails  = class_exists( 'FBS_Secure_Optimize_Login_Security' ) ? FBS_Secure_Optimize_Login_Security::get_recent_failed_attempts( 8 ) : array();
 		?>
 		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="fbsseop-settings-form">
 			<input type="hidden" name="action" value="fbsseop_save_settings">
@@ -1249,13 +1253,13 @@ class FBS_Secure_Optimize_Admin {
 
 					<div class="fbsseop-field-block">
 						<label for="fbsseop-whitelist-ips"><strong><?php esc_html_e( 'Trusted IP Allowlist (One IP per line)', 'fbs-secure-optimize' ); ?></strong></label>
-						<textarea id="fbsseop-whitelist-ips" name="fbsseop[login_security][whitelist_ips]" rows="3" placeholder="<?php echo esc_attr( FBS_Secure_Optimize_Login_Security::get_client_ip() ); ?>"><?php echo esc_textarea( (string) $login['whitelist_ips'] ); ?></textarea>
+						<textarea id="fbsseop-whitelist-ips" name="fbsseop[login_security][whitelist_ips]" rows="3" placeholder="<?php echo esc_attr( class_exists( 'FBS_Secure_Optimize_Login_Security' ) ? FBS_Secure_Optimize_Login_Security::get_client_ip() : '' ); ?>"><?php echo esc_textarea( (string) $login['whitelist_ips'] ); ?></textarea>
 						<small>
 							<?php
 							printf(
 								/* translators: %s: Current visitor IP. */
 								esc_html__( 'Your current IP: %s', 'fbs-secure-optimize' ),
-								esc_html( FBS_Secure_Optimize_Login_Security::get_client_ip() )
+								esc_html( class_exists( 'FBS_Secure_Optimize_Login_Security' ) ? FBS_Secure_Optimize_Login_Security::get_client_ip() : '0.0.0.0' )
 							);
 							?>
 						</small>
@@ -1315,9 +1319,18 @@ class FBS_Secure_Optimize_Admin {
 	 * @return void
 	 */
 	private function render_scanner_tab( $settings, $last_scan, $is_pro ) {
-		$scanner_enabled = ! empty( $settings['modules']['malware_scanner'] );
+		$scanner_enabled   = ! empty( $settings['modules']['malware_scanner'] );
+		$scanner_available = class_exists( 'FBS_Secure_Optimize_Scanner' ) && class_exists( 'FBS_Secure_Optimize_Scanner_Forensics' );
 		?>
 		<div class="fbsseop-panel">
+			<?php if ( ! $scanner_available ) : ?>
+				<div class="notice notice-warning inline" style="margin:0 0 18px;">
+					<p>
+						<strong><?php esc_html_e( 'Malware Scanner Module Unavailable:', 'fbs-secure-optimize' ); ?></strong>
+						<?php esc_html_e( 'One or more scanner files could not be read (likely quarantined by your hosting provider\'s antivirus scanner). All other FBS Secure Optimize modules continue running normally. Restore or whitelist the quarantined file(s) in your host panel or reinstall the plugin to re-enable deep scanning.', 'fbs-secure-optimize' ); ?>
+					</p>
+				</div>
+			<?php endif; ?>
 			<div class="fbsseop-scanner-hero">
 				<div>
 					<h2><?php esc_html_e( 'Deep Malware, Database Rootkit, Cloaking & Hidden-Admin Scanner', 'fbs-secure-optimize' ); ?></h2>
@@ -1348,7 +1361,9 @@ class FBS_Secure_Optimize_Admin {
 				</div>
 
 				<div class="fbsseop-scanner-actions">
-					<?php if ( ! $scanner_enabled ) : ?>
+					<?php if ( ! $scanner_available ) : ?>
+						<span class="fbsseop-pill-warn"><?php esc_html_e( 'Scanner module file unreadable (host quarantine)', 'fbs-secure-optimize' ); ?></span>
+					<?php elseif ( ! $scanner_enabled ) : ?>
 						<span class="fbsseop-pill-warn"><?php esc_html_e( 'Enable Malware Scanner in Control Center first', 'fbs-secure-optimize' ); ?></span>
 					<?php else : ?>
 						<button type="button" id="fbsseop-run-scan-btn" class="fbsseop-btn fbsseop-btn--primary fbsseop-btn--lg">

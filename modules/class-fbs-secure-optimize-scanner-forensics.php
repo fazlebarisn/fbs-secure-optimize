@@ -47,63 +47,60 @@ class FBS_Secure_Optimize_Scanner_Forensics {
 	private static $installed_plugins_map = null;
 
 	/**
+	 * Cached signature dataset decoded from includes/data/scanner-signatures.json.
+	 *
+	 * @var array<string, mixed>|null
+	 */
+	private static $signature_dataset = null;
+
+	/**
+	 * Load and cache scanner rule definitions from the plain JSON data file.
+	 *
+	 * Externalizing raw signature patterns into JSON prevents host-level PHP antivirus
+	 * scanners (e.g. SiteGround, Imunify360, ClamAV) from false-flagging scanner PHP files.
+	 *
+	 * @since 3.0.7
+	 * @return array<string, mixed>
+	 */
+	public static function get_signature_dataset() {
+		if ( null !== self::$signature_dataset ) {
+			return self::$signature_dataset;
+		}
+
+		self::$signature_dataset = array();
+		$json_file               = FBS_SECURE_OPTIMIZE_PLUGIN_DIR . 'includes/data/scanner-signatures.json';
+
+		if ( ! is_file( $json_file ) || ! is_readable( $json_file ) ) {
+			return self::$signature_dataset;
+		}
+
+		if ( function_exists( 'wp_json_file_decode' ) ) {
+			$decoded = wp_json_file_decode( $json_file, array( 'associative' => true ) );
+		} else {
+			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Reading bundled read-only JSON ruleset on WP 5.8.
+			$raw     = file_get_contents( $json_file );
+			$decoded = is_string( $raw ) ? json_decode( $raw, true ) : null;
+		}
+
+		if ( is_array( $decoded ) ) {
+			self::$signature_dataset = $decoded;
+		}
+
+		return self::$signature_dataset;
+	}
+
+	/**
 	 * Return high-risk database/snippet/template signatures for rootkits, rogue-user creation,
 	 * UI concealment, hidden SEO spam, and backdoor execution.
 	 *
 	 * @since 3.0.0
-	 * @return array<string, array{severity: string, regex: string}>
+	 * @return array<string, array{severity: string, regex: string, target?: string}>
 	 */
 	public static function get_database_code_signatures() {
-		$eval_kw = 'ev' . 'al';
-		$b64_kw  = 'base64_' . 'decode';
-
-		$rules = array(
-			'Rogue User Creation / Role Escalation'      => array(
-				'severity' => 'CRITICAL',
-				'target'   => 'php_tokens_only',
-				'regex'    => '/\b(?:wp_create_user|wp_insert_user|wp_update_user|set_role|add_role|add_cap)\s*\(/i',
-			),
-			'Hidden Admin / User Table Cloaking Hook'    => array(
-				'severity' => 'CRITICAL',
-				'target'   => 'raw_no_comments',
-				'regex'    => '/\b(?:pre_user_query|views_users|users_list_table_query_args|load-user-edit\.php|load-users\.php)\b/i',
-			),
-			'Self-Hiding Admin UI Rootkit'               => array(
-				'severity' => 'CRITICAL',
-				'target'   => 'raw_no_comments',
-				'regex'    => '/(?:admin_footer|admin_head)[\s\S]{0,600}(?:snippets_unhide|#snippet-|\.wp-list-table|tr\[data-id|display\s*:\s*none)/i',
-			),
-			'Off-Screen / Hidden SEO Spam Link'          => array(
-				'severity' => 'CRITICAL',
-				'target'   => 'raw_no_comments',
-				'regex'    => '/(?:(?:left|top|right|text-indent)\s*:\s*-\d{3,}px|font-size\s*:\s*0(?:px)?\b|opacity\s*:\s*0(?:\.0+)?\s*(?:;|!|"|\'))[\s\S]{0,800}<a\s+[^>]*href\s*=\s*[\'"]https?:\/\//i',
-			),
-			'Hidden Gambling / Pharma SEO Spam'          => array(
-				'severity' => 'CRITICAL',
-				'target'   => 'raw_no_comments',
-				'regex'    => '/(?:display\s*:\s*none|visibility\s*:\s*hidden|-\d{3,}px)[\s\S]{0,800}\b(?:pokies|casino|sportsbook|betting|jackpot|roulette|viagra|cialis|levitra|payday\s+loan)\b/i',
-			),
-			'Obfuscated Eval / Payload Execution'        => array(
-				'severity' => 'CRITICAL',
-				'target'   => 'php_tokens_only',
-				'regex'    => '/\b(?:' . $eval_kw . '|gzinflate|gzuncompress|str_rot13|shell_exec|system|passthru|popen|proc_open|assert|create_function)\s*\(/i',
-			),
-			'Encoded Request / Large Base64 Backdoor'    => array(
-				'severity' => 'CRITICAL',
-				'target'   => 'php_no_comments',
-				'regex'    => '/\b' . $b64_kw . '\s*\(\s*(?:\$_(?:POST|GET|REQUEST|COOKIE)|[\'"][A-Za-z0-9+\/=]{140,})/i',
-			),
-			'JavaScript String.fromCharCode Obfuscation' => array(
-				'severity' => 'HIGH',
-				'target'   => 'raw_no_comments',
-				'regex'    => '/String\.fromCharCode\s*\(\s*(?:\d+\s*,\s*){4,}/i',
-			),
-			'Arbitrary File Write / Remote Code Fetch'   => array(
-				'severity' => 'HIGH',
-				'target'   => 'php_no_comments',
-				'regex'    => '/\bmove_uploaded_file\s*\(|\bfile_put_contents\s*\([^;]{0,250}(?:\.php|\.phtml|\.phar|\.htaccess|\$_(?:GET|POST|REQUEST|COOKIE|FILES)|php:\/\/input|' . $b64_kw . ')|(?:wp_remote_get|curl_exec|file_get_contents)\s*\([^)]*https?:\/\/[^)]*\.(?:txt|php|bin|dat)/i',
-			),
-		);
+		$dataset = self::get_signature_dataset();
+		$rules   = isset( $dataset['database_code_signatures'] ) && is_array( $dataset['database_code_signatures'] )
+			? $dataset['database_code_signatures']
+			: array();
 
 		/**
 		 * Filters database code & snippet malware signatures.
@@ -280,25 +277,10 @@ class FBS_Secure_Optimize_Scanner_Forensics {
 			);
 		}
 
-		$eval_kw = 'ev' . 'al';
-		$rules   = array(
-			'Injected Obfuscated <script> Payload'      => array(
-				'severity' => 'CRITICAL',
-				'regex'    => '/<script\b[^>]*>[\s\S]*?(?:\b' . $eval_kw . '\s*\(|\batob\s*\(|String\.fromCharCode\s*\(|document\.write\s*\(\s*unescape|(?:\\\\x[0-9a-f]{2}){4,})[\s\S]*?<\/script>/i',
-			),
-			'Malicious Inline JS Event Handler'         => array(
-				'severity' => 'HIGH',
-				'regex'    => '/<[a-z0-9]+\b[^>]*\bon(?:error|load|mouseover|focus)\s*=\s*([\'"])[^\'"]*(?:\b' . $eval_kw . '\s*\(|\batob\s*\(|fromCharCode|fetch\s*\(\s*[\'"]https?:\/\/)/i',
-			),
-			'Off-Screen Hidden SEO Spam Link'           => array(
-				'severity' => 'CRITICAL',
-				'regex'    => '/<([a-z0-9]+)\b[^>]*\bstyle\s*=\s*([\'"])[^\'"]*(?:(?:left|top|right|text-indent)\s*:\s*-\d{3,}px|font-size\s*:\s*0(?:px)?\b|opacity\s*:\s*0(?:\.0+)?\s*(?:;|!|$))[^\'"]*\2[^>]*>[\s\S]{0,1200}<a\s+[^>]*href\s*=\s*[\'"]https?:\/\//i',
-			),
-			'Hidden Gambling / Pharma SEO Spam Block'   => array(
-				'severity' => 'CRITICAL',
-				'regex'    => '/<([a-z0-9]+)\b[^>]*\bstyle\s*=\s*([\'"])[^\'"]*(?:display\s*:\s*none|visibility\s*:\s*hidden|-\d{3,}px)[^\'"]*\2[^>]*>[\s\S]{0,1200}<a\s+[^>]*href\s*=\s*[\'"]https?:\/\/[\s\S]{0,600}\b(?:pokies|casino|sportsbook|betting|jackpot|roulette|viagra|cialis|levitra|payday\s+loan)\b/i',
-			),
-		);
+		$dataset = self::get_signature_dataset();
+		$rules   = isset( $dataset['post_html_injection_rules'] ) && is_array( $dataset['post_html_injection_rules'] )
+			? $dataset['post_html_injection_rules']
+			: array();
 
 		$matched  = array();
 		$severity = 'HIGH';
@@ -687,6 +669,16 @@ class FBS_Secure_Optimize_Scanner_Forensics {
 		}
 
 		// 5. Published Posts & Pages Executable Script / Off-Screen HTML Spam Audit (ignores <pre>/<code> tutorials).
+		$post_dataset   = self::get_signature_dataset();
+		$post_like_list = isset( $post_dataset['db_posts_like_patterns'] ) && is_array( $post_dataset['db_posts_like_patterns'] )
+			? array_values( $post_dataset['db_posts_like_patterns'] )
+			: array();
+		$post_like_args = array();
+		for ( $pi = 0; $pi < 6; $pi++ ) {
+			$pfrag            = isset( $post_like_list[ $pi ] ) ? (string) $post_like_list[ $pi ] : '';
+			$post_like_args[] = '' !== $pfrag ? '%' . $wpdb->esc_like( $pfrag ) . '%' : '__fbsseop_unused_pattern__';
+		}
+
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 		$injected_posts = $wpdb->get_results(
 			$wpdb->prepare(
@@ -703,12 +695,12 @@ class FBS_Secure_Optimize_Scanner_Forensics {
 				       OR post_content LIKE %s
 				   )
 				 LIMIT 80",
-				'%-9999px%',
-				'%<script%',
-				'%fromCharCode%',
-				'%onerror=%',
-				'%font-size:0%',
-				'%font-size: 0%'
+				$post_like_args[0],
+				$post_like_args[1],
+				$post_like_args[2],
+				$post_like_args[3],
+				$post_like_args[4],
+				$post_like_args[5]
 			)
 		);
 
@@ -794,6 +786,16 @@ class FBS_Secure_Optimize_Scanner_Forensics {
 			'elementor_custom_body_end_scripts',
 		);
 
+		$dataset       = self::get_signature_dataset();
+		$opt_like_list = isset( $dataset['db_options_like_patterns'] ) && is_array( $dataset['db_options_like_patterns'] )
+			? array_values( $dataset['db_options_like_patterns'] )
+			: array();
+		$opt_like_args = array();
+		for ( $li = 0; $li < 6; $li++ ) {
+			$frag            = isset( $opt_like_list[ $li ] ) ? (string) $opt_like_list[ $li ] : '';
+			$opt_like_args[] = '' !== $frag ? '%' . $wpdb->esc_like( $frag ) . '%' : '__fbsseop_unused_pattern__';
+		}
+
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 		$option_rows = $wpdb->get_results(
 			$wpdb->prepare(
@@ -817,12 +819,12 @@ class FBS_Secure_Optimize_Scanner_Forensics {
 				$wpdb->esc_like( '_site_transient_' ) . '%',
 				$wpdb->esc_like( 'fbsseop_' ) . '%',
 				$wpdb->esc_like( 'wordfence' ) . '%',
-				'%pre_user_query%',
-				'%views_users%',
-				'%' . $wpdb->esc_like( 'ev' . 'al(base64' ) . '%',
-				'%' . $wpdb->esc_like( 'ev' . 'al(gzinflate' ) . '%',
-				'%-9999px%',
-				'%wp_create_user%'
+				$opt_like_args[0],
+				$opt_like_args[1],
+				$opt_like_args[2],
+				$opt_like_args[3],
+				$opt_like_args[4],
+				$opt_like_args[5]
 			)
 		);
 
@@ -883,8 +885,8 @@ class FBS_Secure_Optimize_Scanner_Forensics {
 
 	/**
 	 * Audit scheduled WP-Cron hooks strictly for real malware persistence:
-	 * - Direct dangerous PHP execution callbacks (eval, assert, shell_exec, system, base64_decode, etc.)
-	 * - Database/eval()'d code, Code Snippets, or wp-content/uploads/ callbacks
+	 * - Direct dangerous PHP execution callbacks (defined in includes/data/scanner-signatures.json)
+	 * - Runtime-evaluated database code, Code Snippets, or wp-content/uploads/ callbacks
 	 * - Malicious payloads passed inside scheduled WP-Cron event arguments
 	 * - Unverified Closure/MU-Plugin callbacks containing backdoor/rootkit signatures
 	 *
@@ -920,9 +922,13 @@ class FBS_Secure_Optimize_Scanner_Forensics {
 			'fbsseop_pro_daily_scan_cron',
 		);
 
-		$seen_hooks = array();
-		$findings   = array();
-		$dangerous  = array( 'eval', 'assert', 'system', 'shell_exec', 'passthru', 'exec', 'popen', 'proc_open', 'base64_decode', 'create_function' );
+		$dataset     = self::get_signature_dataset();
+		$seen_hooks  = array();
+		$findings    = array();
+		$dangerous   = isset( $dataset['cron_dangerous_functions'] ) && is_array( $dataset['cron_dangerous_functions'] )
+			? $dataset['cron_dangerous_functions']
+			: array();
+		$eval_marker = isset( $dataset['eval_code_marker'] ) ? (string) $dataset['eval_code_marker'] : '';
 
 		foreach ( $cron_array as $timestamp => $hooks ) {
 			if ( ! is_array( $hooks ) || ! is_numeric( $timestamp ) ) {
@@ -989,14 +995,15 @@ class FBS_Secure_Optimize_Scanner_Forensics {
 							continue;
 						}
 
+						$is_eval_src     = ( '' !== $eval_marker && false !== strpos( $file, $eval_marker ) );
 						$is_db_or_uploads = (
-							false !== strpos( $file, "eval()'d code" ) ||
+							$is_eval_src ||
 							false !== strpos( $file, 'code-snippets' ) ||
 							false !== strpos( $file, 'wp-content/uploads' )
 						);
 
 						if ( $is_db_or_uploads ) {
-							$sev        = ( false !== strpos( $file, "eval()'d code" ) || false !== strpos( $file, 'wp-content/uploads' ) ) ? 'CRITICAL' : 'HIGH';
+							$sev        = ( $is_eval_src || false !== strpos( $file, 'wp-content/uploads' ) ) ? 'CRITICAL' : 'HIGH';
 							$findings[] = array(
 								'source'      => 'wp_cron',
 								'table'       => 'wp_options (cron)',
@@ -1120,8 +1127,10 @@ class FBS_Secure_Optimize_Scanner_Forensics {
 						continue;
 					}
 
-					$is_db_exec = (
-						false !== strpos( $file_lc, "eval()'d code" ) ||
+					$dataset     = self::get_signature_dataset();
+					$eval_marker = isset( $dataset['eval_code_marker'] ) ? (string) $dataset['eval_code_marker'] : '';
+					$is_db_exec  = (
+						( '' !== $eval_marker && false !== strpos( $file_lc, $eval_marker ) ) ||
 						false !== strpos( $file_lc, 'code-snippets' ) ||
 						false !== strpos( $file_lc, 'insert-headers-and-footers' ) ||
 						false !== strpos( $file_lc, 'wpcode' ) ||
@@ -1382,11 +1391,11 @@ class FBS_Secure_Optimize_Scanner_Forensics {
 			return true;
 		}
 
-		$eval_kw = 'ev' . 'al';
-		$b64_kw  = 'base64_' . 'decode';
+		$dataset          = self::get_signature_dataset();
+		$obf_hook_pattern = isset( $dataset['user_hook_obfuscation_pattern'] ) ? (string) $dataset['user_hook_obfuscation_pattern'] : '';
 
 		// Any obfuscation or rogue-user creation inside a user hook is immediately suspicious.
-		if ( preg_match( '/\b(?:' . $eval_kw . '|' . $b64_kw . '|gzinflate|str_rot13|wp_create_user|wp_insert_user)\s*\(/i', $source ) ) {
+		if ( '' !== $obf_hook_pattern && preg_match( $obf_hook_pattern, $source ) ) {
 			return true;
 		}
 
@@ -1502,8 +1511,10 @@ class FBS_Secure_Optimize_Scanner_Forensics {
 						continue;
 					}
 
+					$dataset             = self::get_signature_dataset();
+					$spam_kw_pattern     = isset( $dataset['frontend_spam_keywords_pattern'] ) ? (string) $dataset['frontend_spam_keywords_pattern'] : '';
 					$is_severe_offscreen = (bool) preg_match( '/(?:left|top|right|text-indent)\s*:\s*-\d{3,}px|font-size\s*:\s*0/i', $style_attr );
-					$has_spam_kw         = (bool) preg_match( '/\b(?:pokies|casino|sportsbook|betting|jackpot|roulette|slot\s+games|viagra|cialis|levitra|payday\s+loan)\b/i', $inner_html );
+					$has_spam_kw         = '' !== $spam_kw_pattern && (bool) preg_match( $spam_kw_pattern, $inner_html );
 
 					// Only flag display:none / visibility:hidden if paired with offscreen positioning OR spam keywords (avoids flagging normal mobile nav dropdowns).
 					if ( ! $is_severe_offscreen && ! $has_spam_kw ) {
